@@ -228,14 +228,17 @@ impl Drop for SessionInUse {
 
 /// Sets the modified time of the mark of the session folder to now: the sweep counts the idle time from it. The mark
 /// is emptied, not given a time, because that needs only the right to write it, not to own it. A failure is written
-/// on the standard error: the session may then be deleted too early.
+/// on the standard error: the session may then be deleted too early. On Windows emptying a mark that is already empty
+/// does not move its time, so the time is also set; there it needs only the right to write the file.
 fn stamp(folder: &std::path::Path, session: &str) {
-    if let Err(e) = std::fs::OpenOptions::new()
+    let opened = std::fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
-        .open(folder.join(SESSION_MARKER))
-    {
+        .open(folder.join(SESSION_MARKER));
+    #[cfg(windows)]
+    let opened = opened.and_then(|file| file.set_modified(std::time::SystemTime::now()));
+    if let Err(e) = opened {
         eprintln!("a-graph: cannot stamp session {session}: {e}");
     }
 }
