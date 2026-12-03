@@ -764,9 +764,10 @@ How the model uses a skill:
    path, a `..`, a link leading out, a missing, binary or too large file are errors the model reads.
 4. `run_skill_script` (`skill`, `path` inside `scripts/`, `args`), only with `run_scripts: true`, runs a script: without
    a shell, so nothing in its arguments is expanded, in the folder of the skill, with no standard input and only `PATH`
-   in its environment (no keys). It needs the permission to execute, and a `#!` line if it is a script. The result is
-   its standard output, cut at `max_file_bytes`; an exit code other than 0, a missing permission or a timeout reach the
-   model as errors.
+   in its environment (no keys). It needs the permission to execute, and a `#!` line if it is a script; Windows does
+   not read a `#!` line, so there a script runs only as a `.exe`, `.bat` or `.cmd`. The result is its standard output,
+   cut at `max_file_bytes`; an exit code other than 0, a missing permission, a timeout or, on Windows, a file that is not
+   a `.exe`, `.bat` or `.cmd` reach the model as errors.
 
 `max_iter` counts `read_skill_file` and `run_skill_script` together, not the activation; one more is `tool_limit`. The
 three tool names are reserved: a node with skills cannot have a tool with one of them, nor two skills with the same
