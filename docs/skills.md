@@ -54,7 +54,8 @@ The instructions are given only when the model asks for them:
 
 A script is started as it is, without a shell, so nothing in its arguments is expanded. It runs in the folder of the
 skill, with no standard input, and its environment holds only `PATH`: it does not get the keys of the models. It must
-have the permission to execute, and a `#!` line if it is a script.
+have the permission to execute, and a `#!` line if it is a script. Windows does not read a `#!` line: there a script
+runs only as a `.exe`, `.bat` or `.cmd`, and any other file reaches the model as an error that says so.
 
 The result is what it wrote on its standard output, cut at `max_file_bytes` bytes. An exit code other than 0, a
 missing permission and a run longer than `timeout` seconds reach the model as errors.

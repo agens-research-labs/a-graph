@@ -78,11 +78,19 @@ mod script_args_cwd;
 #[path = "script_clean_env/script_clean_env.rs"]
 mod script_clean_env;
 
+#[cfg(windows)]
+#[path = "script_cmd_windows/script_cmd_windows.rs"]
+mod script_cmd_windows;
+
 #[path = "script_fails/script_fails.rs"]
 mod script_fails;
 
 #[path = "script_no_exec/script_no_exec.rs"]
 mod script_no_exec;
+
+#[cfg(windows)]
+#[path = "script_shebang_windows/script_shebang_windows.rs"]
+mod script_shebang_windows;
 
 #[path = "script_timeout/script_timeout.rs"]
 mod script_timeout;

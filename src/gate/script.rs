@@ -9,10 +9,15 @@ use tokio::process::Command;
 
 use super::ToolOutcome;
 
+/// The Windows error `ERROR_BAD_EXE_FORMAT`: the file is not a program Windows can start.
+#[cfg(windows)]
+const BAD_EXE_FORMAT: i32 = 193;
+
 /// Runs `script` with `args`, in the folder of the skill, and gives back what it wrote. No shell is
 /// used: the arguments are a list and nothing is expanded. The script does not get the environment
 /// of the program, which has the keys of the models: only `PATH`. It has no standard input.
-/// Longer than `timeout` seconds, it is stopped. What it writes is cut at `max_bytes`.
+/// Longer than `timeout` seconds, it is stopped. What it writes is cut at `max_bytes`. Windows does not
+/// read a `#!` line: there a script runs only as a `.exe`, `.bat` or `.cmd`.
 pub async fn run_script(folder: &str, script: &Path, args: &[String], timeout: u32, max_bytes: u64) -> ToolOutcome {
     let mut command = Command::new(script);
     command
@@ -34,6 +39,12 @@ pub async fn run_script(folder: &str, script: &Path, args: &[String], timeout: u
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
             return ToolOutcome::failed(format!("`{name}` cannot be run: it has no permission to execute"));
+        }
+        #[cfg(windows)]
+        Err(e) if e.raw_os_error() == Some(BAD_EXE_FORMAT) => {
+            return ToolOutcome::failed(format!(
+                "`{name}` cannot be run: Windows does not start a script by its `#!` line; write it as a `.exe`, `.bat` or `.cmd`"
+            ));
         }
         Err(e) => return ToolOutcome::failed(format!("`{name}` cannot be run: {e}")),
     };
