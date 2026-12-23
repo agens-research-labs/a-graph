@@ -120,7 +120,13 @@ async fn vertex_batch_flow() {
     inv1.reasoning = Some(Reasoning::Low);
     inv1.max_tokens = Some(100);
 
-    let inv2 = call("second question");
+    let mut inv2 = call("second question");
+    inv2.schema = Some(json!({
+        "type": "object",
+        "properties": { "b": { "type": "string" } },
+        "required": ["b"],
+        "additionalProperties": false
+    }));
 
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let results = vertex_batch_client(&base)

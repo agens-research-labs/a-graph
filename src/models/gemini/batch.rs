@@ -73,6 +73,24 @@ fn encode_segment(s: &str) -> String {
 
 impl Gemini {
     pub(super) async fn run_batch(&self, requests: Vec<BatchRequest>, events: BatchEvents) -> BatchReturn {
+        // Vertex AI Batch Prediction infers a single tabular schema per input JSONL file.
+        // Mixing rows with `generationConfig.responseJsonSchema` and rows without it causes
+        // Vertex AI to pad the plain rows with `"responseJsonSchema": null`, which the
+        // GenerateContentRequest proto validator rejects. Split mixed batches into two
+        // homogeneous jobs so each JSONL file has a uniform schema.
+        let has_schema = requests.iter().any(|r| r.invocation.schema.is_some());
+        let has_plain = requests.iter().any(|r| r.invocation.schema.is_none());
+        if has_schema && has_plain {
+            let (with_schema, plain): (Vec<_>, Vec<_>) =
+                requests.into_iter().partition(|r| r.invocation.schema.is_some());
+            let mut out = self.run_batch_job(plain, events.clone()).await?;
+            out.extend(self.run_batch_job(with_schema, events).await?);
+            return Ok(out);
+        }
+        self.run_batch_job(requests, events).await
+    }
+
+    async fn run_batch_job(&self, requests: Vec<BatchRequest>, events: BatchEvents) -> BatchReturn {
         let Some(cfg) = &self.batch else {
             let msg = if self.who.provider == "vertex_ai" {
                 "this model has no `batch` block in the yml"
