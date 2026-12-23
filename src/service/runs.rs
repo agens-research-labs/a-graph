@@ -461,7 +461,7 @@ pub(super) async fn run_within(
         tokio::select! {
             _ = tokio::time::sleep(timeout) => Error::new(Phase::Execution, Path::root(), Rule::RunTimeout, format!("the run did not end within {} seconds (run_timeout_seconds)", timeout.as_secs())),
             _ = late => Error::new(Phase::Execution, Path::root(), Rule::ServiceStopped, "the service was stopped before the run ended"),
-            _ = cancelled => Error::new(Phase::Execution, Path::root(), Rule::ServiceStopped, "the run was cancelled"),
+            _ = cancelled => Error::new(Phase::Execution, Path::root(), Rule::RunCancelled, "the run was cancelled"),
         }
     };
     let outcome = program.run_until(message, stop).await;

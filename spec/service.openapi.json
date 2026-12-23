@@ -322,7 +322,7 @@
             }
           },
           "202": {
-            "description": "Cancellation requested.",
+            "description": "Cancellation requested. A run that finishes its last node before the stop signal takes effect may still end in state `done`.",
             "content": {
               "application/json": {
                 "schema": {

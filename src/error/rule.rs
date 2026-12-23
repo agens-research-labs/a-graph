@@ -68,6 +68,7 @@ rules! {
     UtilityFailed => "utility_failed",
     TooManyRuns => "too_many_runs",
     RunTimeout => "run_timeout",
+    RunCancelled => "run_cancelled",
     ReadTimeout => "read_timeout",
     ServiceStopped => "service_stopped",
     Interrupted => "interrupted",

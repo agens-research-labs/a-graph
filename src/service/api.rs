@@ -128,7 +128,7 @@ impl Endpoint {
                 "parameters": id,
                 "responses": {
                     "200": { "description": "The run had already ended: its current state.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/State" } } } },
-                    "202": { "description": "Cancellation requested.", "content": { "application/json": { "schema": {
+                    "202": { "description": "Cancellation requested. A run that finishes its last node before the stop signal takes effect may still end in state `done`.", "content": { "application/json": { "schema": {
                         "type": "object", "properties": { "state": { "const": "cancelling" } }, "required": ["state"], "additionalProperties": false,
                     } } } },
                     "404": errors("There is no such run: it never existed, or it was forgotten (see `retention_seconds`)."),
