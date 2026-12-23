@@ -33,7 +33,7 @@ const FAILED: u8 = 3;
 )]
 struct Cli {
     /// The yml file of the graph (with `--serve`: the configuration of the service).
-    #[arg(required_unless_present_any = ["print_schema", "print_docs", "print_service_schema", "print_service_docs", "print_service_api"])]
+    #[arg(required_unless_present_any = ["print_schema", "print_docs", "print_service_schema", "print_service_docs", "print_service_api", "diff_eval"])]
     file: Option<std::path::PathBuf>,
     /// The message of the user. Without it, the standard input is read.
     message: Option<String>,
@@ -61,6 +61,14 @@ struct Cli {
     /// Print the OpenAPI description of the HTTP service (`spec/service.openapi.json`).
     #[arg(long, conflicts_with_all = ["file", "message", "check", "serve", "chat_mode", "print_schema", "print_docs", "print_service_schema"])]
     print_service_api: bool,
+    /// Compare two JSONL observability logs (A and B) for entropy and context containment.
+    #[arg(
+        long,
+        num_args = 2,
+        value_names = ["LOG_A", "LOG_B"],
+        conflicts_with_all = ["file", "message", "check", "serve", "chat_mode", "print_schema", "print_docs", "print_service_schema", "print_service_docs", "print_service_api"]
+    )]
+    diff_eval: Option<Vec<std::path::PathBuf>>,
 }
 
 fn main() -> ExitCode {
@@ -99,6 +107,25 @@ async fn start(cli: Cli) -> ExitCode {
     }
     if cli.print_service_api {
         print!("{}", a_graph::service::openapi());
+        return ExitCode::SUCCESS;
+    }
+    if let Some(paths) = cli.diff_eval {
+        let a = match std::fs::read_to_string(&paths[0]) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("a-graph: cannot read `{}`: {e}", paths[0].display());
+                return ExitCode::from(USAGE);
+            }
+        };
+        let b = match std::fs::read_to_string(&paths[1]) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("a-graph: cannot read `{}`: {e}", paths[1].display());
+                return ExitCode::from(USAGE);
+            }
+        };
+        let report = a_graph::run::compare_jsonl(&a, &b);
+        println!("{}", report.to_json());
         return ExitCode::SUCCESS;
     }
     // clap requires the file without the two options above

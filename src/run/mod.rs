@@ -2,6 +2,7 @@
 //! managers, the nodes and the edges, checks the network permission and sends what happened to the log.
 
 mod batch;
+mod diff_eval;
 mod events;
 mod execute;
 mod judge;
@@ -16,6 +17,7 @@ mod utility;
 mod vectordb;
 
 pub use batch::close;
+pub use diff_eval::{DiffReport, NodeDiff, NodeStats, compare_jsonl};
 pub use execute::{OutputItem, RunOutput};
 pub use node::{Content, Delivery, NodeInput, NodeOutput};
 
