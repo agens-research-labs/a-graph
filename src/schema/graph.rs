@@ -14,10 +14,10 @@ const NODE_MODEL: Shape = Shape::Map(&[
         "How much the model reasons, sent in the form of its provider; a level the provider does not have is replaced by the nearest one. Without it nothing is sent. `off` is an error on `gemini` and with publisher `google`.",
     ),
     Field::opt(RETRIES, Shape::Int).doc(
-        "How many times a transient failure (network error, HTTP 429, or 5xx) is retried with exponential backoff before failing or falling back. The default is 0.",
+        "From 0 to 10: how many times a transient failure (network error, HTTP 429, or 5xx) is retried with exponential backoff before failing or falling back. Not supported on nodes inside a `batch` group. The default is 0.",
     ),
     Field::opt(FALLBACK, Shape::List(&Shape::Ref(Kind::Model))).doc(
-        "Ordered list of fallback model ids tried when the primary model fails with a transient error after exhausting its retries.",
+        "Ordered list of fallback model ids tried when the primary model fails with a transient error after exhausting its retries. Not supported on nodes inside a `batch` group.",
     ),
 ]);
 

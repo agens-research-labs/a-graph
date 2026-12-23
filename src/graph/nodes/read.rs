@@ -12,14 +12,25 @@ use crate::schema::key;
 /// The most alternatives of a token a node may ask: the limit of OpenAI, the only one written down.
 const MAX_LOGPROBS: u32 = 20;
 
+/// Maximum retries per model candidate on transient errors.
+const MAX_RETRIES: u32 = 10;
+
 pub(super) fn model(mut o: Obj, errs: &mut Errs) -> Option<Model> {
     let id = o.req::<String>(key::ID, errs);
+    let retries = o.opt::<u32>(key::RETRIES, errs).unwrap_or(0);
+    if retries > MAX_RETRIES {
+        errs.add(
+            &o.at().key(key::RETRIES),
+            Rule::BadValue,
+            format!("retries is 0-{MAX_RETRIES}"),
+        );
+    }
     Some(Model {
         temperature: o.opt(key::TEMPERATURE, errs),
         top_p: o.opt(key::TOP_P, errs),
         max_tokens: o.opt(key::MAX_TOKENS, errs),
         reasoning: o.opt::<Reasoning>(key::REASONING, errs),
-        retries: o.opt::<u32>(key::RETRIES, errs).unwrap_or(0),
+        retries,
         fallback: o.opt::<Vec<String>>(key::FALLBACK, errs).unwrap_or_default(),
         id: id?,
     })

@@ -32,6 +32,8 @@ pub(crate) struct Spans {
     trace_id: std::sync::Mutex<Option<String>>,
     run: std::sync::atomic::AtomicU64,
     nodes: std::sync::Mutex<std::collections::HashMap<String, u64>>,
+    /// The model id that last answered for each running node (tracks fallback model in `node.end`).
+    last_model: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// The trace the next run goes in, chosen before it starts (`join_trace`); taken by that run only.
     joined: std::sync::Mutex<Option<Joined>>,
     /// Whether the trace of the run in progress is thrown away instead of sent: its caller does not record it.
@@ -191,8 +193,14 @@ impl Program {
     }
 
     pub(super) fn node_finished(&self, node: Entity, response: &ModelResponse, verdict: Option<&str>) {
-        let model = self.nodes.model().get(node).map(|m| m.id.clone()).unwrap_or_default();
         let name = self.nodes.id(node).unwrap_or_default();
+        let model = self
+            .spans
+            .last_model
+            .lock()
+            .unwrap()
+            .remove(name)
+            .unwrap_or_else(|| self.nodes.model().get(node).map(|m| m.id.clone()).unwrap_or_default());
         let id = self.spans.nodes.lock().unwrap().remove(name).unwrap_or(0);
         let mut ev = Event::new(LogLevel::Info, "node.end")
             .span(id, 0)
@@ -239,7 +247,14 @@ impl Program {
         for (idx, (cand_id, cand_llm)) in candidates.iter().enumerate() {
             for attempt in 0..=retries {
                 match self.invoke_model_once(node, cand_id, *cand_llm, call).await {
-                    Ok(response) => return Ok(response),
+                    Ok(response) => {
+                        self.spans
+                            .last_model
+                            .lock()
+                            .unwrap()
+                            .insert(node.to_string(), (*cand_id).to_string());
+                        return Ok(response);
+                    }
                     Err(err) => {
                         let transient = is_transient(&err);
                         if transient && attempt < retries {

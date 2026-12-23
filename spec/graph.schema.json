@@ -1912,14 +1912,14 @@
                   },
                   "retries": {
                     "type": "integer",
-                    "description": "How many times a transient failure (network error, HTTP 429, or 5xx) is retried with exponential backoff before failing or falling back. The default is 0."
+                    "description": "From 0 to 10: how many times a transient failure (network error, HTTP 429, or 5xx) is retried with exponential backoff before failing or falling back. Not supported on nodes inside a `batch` group. The default is 0."
                   },
                   "fallback": {
                     "type": "array",
                     "items": {
                       "type": "string"
                     },
-                    "description": "Ordered list of fallback model ids tried when the primary model fails with a transient error after exhausting its retries."
+                    "description": "Ordered list of fallback model ids tried when the primary model fails with a transient error after exhausting its retries. Not supported on nodes inside a `batch` group."
                   }
                 },
                 "required": [
@@ -2410,14 +2410,14 @@
                       },
                       "retries": {
                         "type": "integer",
-                        "description": "How many times a transient failure (network error, HTTP 429, or 5xx) is retried with exponential backoff before failing or falling back. The default is 0."
+                        "description": "From 0 to 10: how many times a transient failure (network error, HTTP 429, or 5xx) is retried with exponential backoff before failing or falling back. Not supported on nodes inside a `batch` group. The default is 0."
                       },
                       "fallback": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         },
-                        "description": "Ordered list of fallback model ids tried when the primary model fails with a transient error after exhausting its retries."
+                        "description": "Ordered list of fallback model ids tried when the primary model fails with a transient error after exhausting its retries. Not supported on nodes inside a `batch` group."
                       }
                     },
                     "required": [
