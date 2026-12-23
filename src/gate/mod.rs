@@ -19,6 +19,21 @@ pub use script::run_script;
 pub use tool::call_tool;
 pub(crate) use tool::{http as http_call, stdio as stdio_call};
 
+/// Serializes child process creation on macOS, where the standard library creates pipes and sets
+/// `FD_CLOEXEC` in two steps: a second child started in between can inherit a pipe descriptor and
+/// hold it open past EOF, hanging the first child until its timeout.
+#[cfg(target_os = "macos")]
+pub(crate) fn with_spawn_lock<T>(spawn: impl FnOnce() -> T) -> T {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    spawn()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn with_spawn_lock<T>(spawn: impl FnOnce() -> T) -> T {
+    spawn()
+}
+
 use serde_json::Value;
 
 /// What a tool gave back, for the model: a result, or the reason the call failed.

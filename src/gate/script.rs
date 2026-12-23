@@ -35,7 +35,7 @@ pub async fn run_script(folder: &str, script: &Path, args: &[String], timeout: u
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
-    let child = match command.spawn() {
+    let child = match super::with_spawn_lock(|| command.spawn()) {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
             return ToolOutcome::failed(format!("`{name}` cannot be run: it has no permission to execute"));

@@ -188,7 +188,8 @@ async fn open(server: &McpServer) -> Result<Service, String> {
                     std::env::var(var).map_err(|_| format!("environment variable `{var}` is not set"))?,
                 );
             }
-            let transport = TokioChildProcess::new(cmd).map_err(|e| format!("cannot start `{command}`: {e}"))?;
+            let transport = super::with_spawn_lock(|| TokioChildProcess::new(cmd))
+                .map_err(|e| format!("cannot start `{command}`: {e}"))?;
             ().serve_with_lifecycle(transport, mode)
                 .await
                 .map_err(|e| format!("cannot connect: {e}"))
