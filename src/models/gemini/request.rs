@@ -81,14 +81,19 @@ impl Gemini {
 
     /// The whole conversation as steps: history, the question, then the tool rounds.
     fn steps(&self, call: &ModelInvocation) -> Result<Vec<Value>, ModelError> {
-        let entry = |e: &ChatEntry| {
+        // the Interactions API refuses a text item with empty text (400 invalid_request): skip empty
+        // entries (such as a `schema_prompt` correction of an empty answer) rather than sending one
+        let entry = |e: &ChatEntry| -> Option<Value> {
+            if e.content.is_empty() {
+                return None;
+            }
             let kind = match e.role {
                 Role::User => "user_input",
                 Role::Assistant => "model_output",
             };
-            json!({ "type": kind, "content": [text_item(&e.content)] })
+            Some(json!({ "type": kind, "content": [text_item(&e.content)] }))
         };
-        let mut steps: Vec<Value> = call.history.iter().map(entry).collect();
+        let mut steps: Vec<Value> = call.history.iter().filter_map(entry).collect();
 
         let mut content = Vec::new();
         for m in &call.media {
@@ -106,11 +111,11 @@ impl Gemini {
 
         for round in &call.tool_rounds {
             // the corrections of `schema_prompt` that the model answered with this round, where they happened
-            steps.extend(round.corrections.iter().map(entry));
+            steps.extend(round.corrections.iter().filter_map(entry));
             steps.extend(tool_round(round));
         }
         // the corrections that no tool round followed come last
-        steps.extend(call.corrections.iter().map(entry));
+        steps.extend(call.corrections.iter().filter_map(entry));
         Ok(steps)
     }
 }

@@ -179,5 +179,11 @@ mod no_logprobs;
 #[path = "correction_last/correction_last.rs"]
 mod correction_last;
 
+#[path = "empty_correction/empty_correction.rs"]
+mod empty_correction;
+
 #[path = "live_correction/live_correction.rs"]
 mod live_correction;
+
+#[path = "live_empty_answer/live_empty_answer.rs"]
+mod live_empty_answer;
