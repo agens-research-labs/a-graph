@@ -218,8 +218,14 @@ impl Program {
             }
             None => (DEFAULT_SYNT_SYSTEM.to_string(), DEFAULT_SYNT_USER.to_string()),
         };
+        let cache_system = synt
+            .prompt
+            .as_deref()
+            .and_then(|pid| self.resources.prompts.get(pid))
+            .is_some_and(|p| p.cache);
         let call = ModelInvocation {
             system: fill(&system, &values).map_err(|e| fail(Rule::PlaceholderUnbound, e))?,
+            cache_system,
             history: Vec::new(),
             user: fill(&user, &values).map_err(|e| fail(Rule::PlaceholderUnbound, e))?,
             media: Vec::new(),

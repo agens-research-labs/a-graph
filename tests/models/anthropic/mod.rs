@@ -34,6 +34,7 @@ fn client(base: &str) -> Anthropic {
 fn call(user: &str) -> ModelInvocation {
     ModelInvocation {
         system: String::new(),
+        cache_system: false,
         history: vec![],
         user: user.into(),
         media: vec![],
@@ -213,3 +214,23 @@ mod correction_last;
 
 #[path = "live_correction/live_correction.rs"]
 mod live_correction;
+
+#[tokio::test]
+async fn cache_system_sets_ephemeral_cache_control() {
+    let (url, seen) = serve(|_| Resp::ok(message(json!([{ "type": "text", "text": "ok" }]), "end_turn"))).await;
+    let mut c = call("hi");
+    c.system = "Long static instructions".into();
+    c.cache_system = true;
+    let resp = client(&url).invoke(&c).await.unwrap();
+    assert_eq!(resp.message.as_deref(), Some("ok"));
+    let reqs = seen.lock().unwrap();
+    let body: Value = serde_json::from_str(&reqs[0].body).unwrap();
+    assert_eq!(
+        body["system"],
+        json!([{
+            "type": "text",
+            "text": "Long static instructions",
+            "cache_control": { "type": "ephemeral" }
+        }])
+    );
+}

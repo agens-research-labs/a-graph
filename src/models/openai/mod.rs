@@ -220,6 +220,9 @@ fn env_key(var: &str, at: &Path) -> Result<String, Error> {
 impl Llm for OpenAi {
     fn check(&self, req: &ModelRequirements) -> Result<(), ModelError> {
         let mut problems = Vec::new();
+        if req.cache_system {
+            problems.push("explicit prompt caching (`cache: true`) is not supported on openai".to_string());
+        }
         for t in &req.input_media {
             match t {
                 MediaKind::Md | MediaKind::Img(_) => {}

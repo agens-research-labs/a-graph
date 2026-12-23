@@ -43,6 +43,7 @@ fn client(base: &str) -> Bedrock {
 fn call(user: &str) -> ModelInvocation {
     ModelInvocation {
         system: String::new(),
+        cache_system: false,
         history: vec![],
         user: user.into(),
         media: vec![],
@@ -238,4 +239,39 @@ fn live_bedrock() -> Bedrock {
         m.common.model = id;
     }
     Bedrock::new(&m, &Path::root()).unwrap()
+}
+
+#[tokio::test]
+async fn cache_system_sets_cache_point() {
+    let mut c = call("hi");
+    c.system = "Static system instructions".into();
+    c.cache_system = true;
+    let (res, req) = one_call(c, Resp::ok(text_answer("ok"))).await;
+    assert_eq!(res.unwrap().message.as_deref(), Some("ok"));
+    let body: Value = serde_json::from_str(&req.body).unwrap();
+    assert_eq!(
+        body["system"],
+        json!([
+            { "text": "Static system instructions" },
+            { "cachePoint": { "type": "default" } }
+        ])
+    );
+}
+
+#[test]
+fn batch_refuses_cache_system() {
+    let mut m = model(keys());
+    m.batch = Some(BedrockBatch {
+        input_s3_uri: "s3://in/".into(),
+        output_s3_uri: "s3://out/".into(),
+        role_arn: "arn:aws:iam::123456789012:role/r".into(),
+    });
+    let llm = Bedrock::new(&m, &Path::root()).unwrap();
+    let req = ModelRequirements {
+        batch: true,
+        cache_system: true,
+        ..Default::default()
+    };
+    let err = llm.check(&req).unwrap_err();
+    assert!(err.to_string().contains("prompt caching"), "{err}");
 }

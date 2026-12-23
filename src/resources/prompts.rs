@@ -27,6 +27,8 @@ pub enum PromptBody {
 pub struct Prompt {
     pub id: String,
     pub body: PromptBody,
+    /// Whether the system prompt is marked for provider-side prompt caching.
+    pub cache: bool,
 }
 
 #[derive(Debug, Default)]
@@ -42,6 +44,7 @@ impl PromptsManager {
         for mut o in Obj::items(&list_path(key::PROMPTS), list, &mut errs) {
             let at = o.at().clone();
             let id = o.req::<String>(key::ID, &mut errs);
+            let cache = o.opt::<bool>(key::CACHE, &mut errs).unwrap_or(false);
             let (has_content, has_source) = (o.has(key::CONTENT), o.has(key::SOURCE));
             let content = o.sub(key::CONTENT, &mut errs).and_then(|c| content(c, &mut errs));
             let src = o.sub(key::SOURCE, &mut errs);
@@ -62,7 +65,7 @@ impl PromptsManager {
                 }
             };
             if let (Some(id), Some(body)) = (id, body) {
-                prompts.push(Prompt { id, body });
+                prompts.push(Prompt { id, body, cache });
             }
         }
         errs.finish(PromptsManager { prompts })

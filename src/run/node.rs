@@ -207,8 +207,16 @@ impl Program {
             }
         }
 
+        let cache_system = self
+            .nodes
+            .resources()
+            .get(node)
+            .and_then(|r| r.prompt.as_deref())
+            .and_then(|pid| self.resources.prompts.get(pid))
+            .is_some_and(|p| p.cache);
         let call = ModelInvocation {
             system,
+            cache_system,
             history: memory.history,
             user,
             media,

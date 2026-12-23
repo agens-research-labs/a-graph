@@ -97,6 +97,7 @@ keys! {
     MEDIA = "media",
     SKILLS = "skills",
     CONTENT = "content",
+    CACHE = "cache",
     SYSTEM = "system",
     USER = "user",
     BASE64 = "base64",

@@ -90,6 +90,7 @@ impl Llm for Fake {
 fn invocation(system: &str, user: &str) -> ModelInvocation {
     ModelInvocation {
         system: system.into(),
+        cache_system: false,
         history: vec![],
         user: user.into(),
         media: vec![],

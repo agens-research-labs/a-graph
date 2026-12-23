@@ -168,6 +168,9 @@ impl Llm for Bedrock {
         if req.batch && req.schema.is_some() {
             problems.push("a batch on Bedrock cannot use an output schema".to_string());
         }
+        if req.batch && req.cache_system {
+            problems.push("a batch on Bedrock does not support prompt caching (`cache: true`)".to_string());
+        }
         if req.batch && self.batch.is_none() {
             problems.push("this model has no `batch` block in the yml".to_string());
         }

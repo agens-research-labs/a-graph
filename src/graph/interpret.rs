@@ -60,6 +60,12 @@ pub fn interpret(
             output_media: produced(nodes, e, id, &at, resources, &mut writers, &mut errs),
             uses_tools: uses_tools(nodes, e),
             batch: in_batch.contains(&e),
+            cache_system: nodes
+                .resources()
+                .get(e)
+                .and_then(|r| r.prompt.as_deref())
+                .and_then(|pid| resources.prompts.get(pid))
+                .is_some_and(|p| p.cache),
         };
         check_model(&base.key(key::MODEL), m, asked, models, &mut errs);
         skills_rules(nodes, e, id, &base, resources, &mut errs);
@@ -141,6 +147,8 @@ struct Asked {
     uses_tools: bool,
     /// The node runs under a `batch` group.
     batch: bool,
+    /// The node's prompt has `cache: true`.
+    cache_system: bool,
 }
 
 /// The types of the media with these ids.
@@ -178,6 +186,7 @@ fn check_model(at: &Path, m: &NodeModel, asked: Asked, models: &ModelManager, er
         output_media: asked.output_media,
         uses_tools: asked.uses_tools,
         batch: asked.batch,
+        cache_system: asked.cache_system,
     };
     if let Err(e) = Llm::check(llm, &req) {
         errs.push(err(at.clone(), Rule::NotSupported, e.to_string()));

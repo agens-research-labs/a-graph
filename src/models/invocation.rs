@@ -9,6 +9,8 @@ use super::requirements::ProducedMedia;
 pub struct ModelInvocation {
     /// Placeholders already resolved by the node.
     pub system: String,
+    /// Whether the system prompt should be marked for provider-side prompt caching.
+    pub cache_system: bool,
     pub history: Vec<ChatEntry>,
     /// The user prompt, placeholders resolved.
     pub user: String,

@@ -285,6 +285,7 @@ An Ollama server, called with `POST <host>/api/embed`.
 | `id` | yes | the id of this prompt | The id of the prompt, cited by the nodes. |
 | `content` | no | map (below) | The texts of the prompt, written in the file. A prompt has exactly one of `content` and `source`. |
 | `source` | no | map (below) | Where the prompt is read from: exactly one of `path`, a `.yml` file with the same `content: { system, user }` (not Markdown, which could not be split into the two texts), read when the file is checked, and `url`, which answers the same text and is read when the run starts. The text of a `url` may have no YAML alias, no tag and at most 100000 YAML events. |
+| `cache` | no | `true` or `false` | `true`: marks the system prompt as cacheable for providers that support explicit prompt caching (e.g. Anthropic `cache_control: ephemeral` and Bedrock `cachePoint`). The default is `false`. |
 
 ## `resources.prompts[].content`
 

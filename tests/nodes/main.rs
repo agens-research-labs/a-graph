@@ -98,3 +98,6 @@ mod logprobs_before_util;
 
 #[path = "logprobs_in_json/logprobs_in_json.rs"]
 mod logprobs_in_json;
+
+#[path = "prompt_cache/prompt_cache.rs"]
+mod prompt_cache;
