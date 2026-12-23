@@ -3,16 +3,24 @@
 //!
 //! Stateless (`store: false`): every call sends the whole conversation. As for Anthropic there is
 //! no model table: what a model does not accept comes back as Google's own error, shown as it is.
-//! Batch is not available in the Interactions API yet: `check` says so.
+//! Batch jobs are available on Vertex AI (`publisher: google`) via Vertex AI Batch Prediction
+//! with GCS JSONL staging.
 
+mod batch;
 mod media;
 mod request;
 mod response;
 
+pub(crate) use batch::gcs_host;
+
+use std::fmt;
+use std::time::Duration;
+
 use async_trait::async_trait;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::Value;
-use std::fmt;
+
+use self::batch::{DEFAULT_POLL_INTERVAL, VertexBatchConfig};
 
 use super::auth::{GoogleAdc, TokenSource};
 use super::http::{self, ErrorShape, refused_credentials};
@@ -51,6 +59,8 @@ pub struct Gemini {
     /// The whole URL of the call.
     url: String,
     client: reqwest::Client,
+    batch: Option<VertexBatchConfig>,
+    poll_interval: Duration,
 }
 
 impl fmt::Debug for Gemini {
@@ -81,6 +91,7 @@ impl Gemini {
             "gemini",
             Auth::Key(api_key),
             INTERACTIONS_URL.into(),
+            None,
             at,
         )?;
         Ok(match &m.host {
@@ -98,12 +109,22 @@ impl Gemini {
             "https://{host}/v1beta1/projects/{}/locations/{}/interactions",
             m.project, m.location
         );
+        let batch = m.batch.as_ref().map(|b| {
+            VertexBatchConfig::new(
+                &host,
+                &m.project,
+                &m.location,
+                b.input_uri.clone(),
+                b.output_uri_prefix.clone(),
+            )
+        });
         Self::assemble(
             &m.common.id,
             &m.common.model,
             "vertex_ai",
             Auth::Bearer(Box::new(GoogleAdc::new())),
             url,
+            batch,
             at,
         )
     }
@@ -114,6 +135,7 @@ impl Gemini {
         provider: &'static str,
         auth: Auth,
         url: String,
+        batch: Option<VertexBatchConfig>,
         at: &Path,
     ) -> Result<Self, Error> {
         let client = http::client().map_err(|e| {
@@ -130,6 +152,8 @@ impl Gemini {
             auth,
             url,
             client,
+            batch,
+            poll_interval: DEFAULT_POLL_INTERVAL,
         })
     }
 
@@ -149,6 +173,21 @@ impl Gemini {
     /// Another source of the bearer token (tests, or a token the caller already has).
     pub fn with_token_source(mut self, source: Box<dyn TokenSource>) -> Self {
         self.auth = Auth::Bearer(source);
+        self
+    }
+
+    /// For tests: override the Vertex AI batch endpoint base URL and the GCS REST API base URL.
+    pub fn with_batch_urls(mut self, batch_url: impl Into<String>, gcs_base_url: impl Into<String>) -> Self {
+        if let Some(b) = &mut self.batch {
+            b.batch_url = batch_url.into();
+            b.gcs_base_url = gcs_base_url.into();
+        }
+        self
+    }
+
+    /// For tests: poll faster than the default 30 s.
+    pub fn with_poll_interval(mut self, interval: Duration) -> Self {
+        self.poll_interval = interval;
         self
     }
 
@@ -187,8 +226,13 @@ impl Llm for Gemini {
         if req.reasoning == Some(Reasoning::Off) {
             problems.push("Gemini cannot switch thinking off: its levels are minimal, low, medium, high".to_string());
         }
-        if req.batch {
-            problems.push("batch is not available in the Gemini Interactions API yet".to_string());
+        if req.batch && self.batch.is_none() {
+            let msg = if self.who.provider == "vertex_ai" {
+                "this model has no `batch` block in the yml"
+            } else {
+                "batch is not available in the Gemini Interactions API yet"
+            };
+            problems.push(msg.to_string());
         }
         if req.logprobs.is_some() {
             problems.push("the Gemini Interactions API gives no logprobs".to_string());
@@ -226,9 +270,11 @@ impl Llm for Gemini {
         self.parse_interaction(call, &value, secs)
     }
 
-    async fn invoke_batch(&self, _requests: Vec<BatchRequest>, _events: BatchEvents) -> BatchReturn {
-        Err(self
-            .who
-            .unsupported(vec!["batch is not available in the Gemini Interactions API yet".into()]))
+    async fn invoke_batch(&self, requests: Vec<BatchRequest>, events: BatchEvents) -> BatchReturn {
+        self.run_batch(requests, events).await
+    }
+
+    async fn cancel_batch(&self, batch_id: &str) -> Result<(), ModelError> {
+        self.cancel(batch_id).await
     }
 }

@@ -190,14 +190,14 @@ Google Cloud Vertex AI. With publisher `anthropic` it works as `anthropic` and p
 | `project` | yes | text | The Google Cloud project. |
 | `location` | yes | text | Where the model runs: `global` (`aiplatform.googleapis.com`), `us` or `eu` (`aiplatform.<location>.rep.googleapis.com`), or a region (`<location>-aiplatform.googleapis.com`). |
 | `credentials` | yes | `ambient` | The Google Application Default Credentials, resolved at the first call; the traffic they need is not checked against `allowed_hosts`. |
-| `batch` | no | map (below) | Accepted only with publisher `google` (`batch_not_allowed`), whose batch is not available yet. |
+| `batch` | no | map (below) | Accepted only with publisher `google` (`batch_not_allowed`). Its GCS host (`storage.googleapis.com`) must also be in `allowed_hosts`. |
 
 ## `models[].batch` with `provider: vertex_ai`
 
 | Key | Required | Value | Description |
 |---|---|---|---|
-| `input_uri` | yes | text | Where the requests of the batch are read from. |
-| `output_uri_prefix` | yes | text | Where the answers of the batch are written. |
+| `input_uri` | yes | text | The `gs://` folder where the requests of the batch are uploaded as JSONL. |
+| `output_uri_prefix` | yes | text | The `gs://` folder prefix where Vertex AI writes the batch answers. |
 
 ## `models[]` with `provider: azure_foundry`
 

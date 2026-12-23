@@ -181,3 +181,12 @@ mod correction_last;
 
 #[path = "live_correction/live_correction.rs"]
 mod live_correction;
+
+#[path = "vertex_batch_flow/vertex_batch_flow.rs"]
+mod vertex_batch_flow;
+
+#[path = "vertex_batch_cancel/vertex_batch_cancel.rs"]
+mod vertex_batch_cancel;
+
+#[path = "vertex_batch_no_block/vertex_batch_no_block.rs"]
+mod vertex_batch_no_block;

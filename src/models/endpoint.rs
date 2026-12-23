@@ -1,8 +1,10 @@
 //! The hosts each model is reached at: what the network allow-list checks.
 
 use super::bedrock::hosts as bedrock;
+use super::gemini;
 use super::spec::{
     AnthropicModel, ApiModel, AzureCredentials, AzureModel, AzurePublisher, BedrockCredentials, BedrockModel, Model,
+    VertexModel, VertexPublisher,
 };
 use crate::error::Path;
 use crate::net::host_of;
@@ -60,7 +62,8 @@ impl Model {
     }
 
     /// Every destination of the model, `at` being where it is in the yml: its endpoint and, for a
-    /// Bedrock batch, the control API and the S3 buckets. The other batches use the endpoint.
+    /// Bedrock batch, the control API and the S3 buckets; for a Vertex AI Google batch, Cloud Storage.
+    /// The other batches use the endpoint.
     pub fn destinations(&self, at: &Path) -> Vec<Destination> {
         let mut out = vec![match self.url() {
             // a URL written in the yml (a local server, a gateway): its port counts
@@ -80,6 +83,22 @@ impl Model {
             out.push(Destination::host(
                 at.key(key::OUTPUT_S3_URI),
                 bedrock::s3_host(&b.output_s3_uri, region),
+            ));
+        }
+        if let Model::VertexAi(VertexModel {
+            publisher: VertexPublisher::Google,
+            batch: Some(b),
+            ..
+        }) = self
+        {
+            let at = at.key(key::BATCH);
+            out.push(Destination::host(
+                at.key(key::INPUT_URI),
+                gemini::gcs_host(&b.input_uri),
+            ));
+            out.push(Destination::host(
+                at.key(key::OUTPUT_URI_PREFIX),
+                gemini::gcs_host(&b.output_uri_prefix),
             ));
         }
         out

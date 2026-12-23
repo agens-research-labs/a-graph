@@ -78,11 +78,11 @@ const VERTEX_AI: &[Field] = &[
     Field::opt(
         BATCH,
         Shape::Map(&[
-            Field::req(INPUT_URI, Shape::Text).doc("Where the requests of the batch are read from."),
-            Field::req(OUTPUT_URI_PREFIX, Shape::Text).doc("Where the answers of the batch are written."),
+            Field::req(INPUT_URI, Shape::Text).doc("The `gs://` folder where the requests of the batch are uploaded as JSONL."),
+            Field::req(OUTPUT_URI_PREFIX, Shape::Text).doc("The `gs://` folder prefix where Vertex AI writes the batch answers."),
         ]),
     )
-    .doc("Accepted only with publisher `google` (`batch_not_allowed`), whose batch is not available yet."),
+    .doc("Accepted only with publisher `google` (`batch_not_allowed`). Its GCS host (`storage.googleapis.com`) must also be in `allowed_hosts`."),
 ];
 
 const AZURE_FOUNDRY: &[Field] = &[

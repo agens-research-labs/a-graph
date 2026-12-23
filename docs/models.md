@@ -156,8 +156,11 @@ is killed cancels nothing, nor does a second Ctrl-C, which ends the process at o
   that is not an `s3://` URI is an error of the file (`bad_value`).
 - `azure_foundry` with publisher `openai` may have a `batch` block that names its Global-Batch deployment.
 - `anthropic`, `openai` and `mistral` need nothing more.
-- A `batch` block on `vertex_ai` is accepted only with publisher `google`, and on `azure_foundry` only with publisher
-  `openai` (`batch_not_allowed`). With publisher `google` the batch is not available yet.
+- `vertex_ai` with publisher `google` needs a `batch` block on the model: the `gs://` folder where the requests are
+  uploaded as JSONL (`input_uri`) and the `gs://` folder prefix where Vertex AI writes the answers
+  (`output_uri_prefix`). The batch also reaches Cloud Storage, so `storage.googleapis.com` must be in `allowed_hosts`
+  too. A folder that is not a `gs://` URI is an error of the file (`bad_value`). A `batch` block on `vertex_ai` is
+  accepted only with publisher `google`, and on `azure_foundry` only with publisher `openai` (`batch_not_allowed`).
 - A produced media cannot go in a batch.
 - The branches of a batch cannot have tools, MCP servers or skills, with any provider (see [edges](edges.md)).
 
