@@ -324,7 +324,84 @@
             }
           },
           "404": {
+            "description": "There is no such run: it never existed, or it ended long ago.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errors"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/resume": {
+      "post": {
+        "summary": "Resumes a run suspended waiting for human input.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the run, as `POST /runs` gave it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The run accepted the human input and resumed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "const": "resumed"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a JSON object with `input`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errors"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "There is no such run: it never existed, or it was forgotten (see `retention_seconds`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errors"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run is not currently waiting for human input.",
             "content": {
               "application/json": {
                 "schema": {
@@ -549,6 +626,19 @@
         ],
         "additionalProperties": false
       },
+      "ResumeRequest": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "Human-supplied input or approval payload delivered to the suspended run."
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false
+      },
       "State": {
         "oneOf": [
           {
@@ -560,6 +650,23 @@
             },
             "required": [
               "state"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "waiting"
+              },
+              "prompt": {
+                "type": "string",
+                "description": "The question or approval request shown to the human reviewer."
+              }
+            },
+            "required": [
+              "state",
+              "prompt"
             ],
             "additionalProperties": false
           },

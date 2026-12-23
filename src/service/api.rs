@@ -12,15 +12,17 @@ pub enum Endpoint {
     Start,
     State,
     Events,
+    Resume,
 }
 
 impl Endpoint {
-    pub const ALL: [Endpoint; 5] = [
+    pub const ALL: [Endpoint; 6] = [
         Endpoint::Health,
         Endpoint::Run,
         Endpoint::Start,
         Endpoint::State,
         Endpoint::Events,
+        Endpoint::Resume,
     ];
 
     pub fn path(self) -> &'static str {
@@ -30,13 +32,14 @@ impl Endpoint {
             Endpoint::Start => "/runs",
             Endpoint::State => "/runs/{id}",
             Endpoint::Events => "/runs/{id}/events",
+            Endpoint::Resume => "/runs/{id}/resume",
         }
     }
 
     /// `get` or `post`, as OpenAPI writes it.
     pub fn method(self) -> &'static str {
         match self {
-            Endpoint::Run | Endpoint::Start => "post",
+            Endpoint::Run | Endpoint::Start | Endpoint::Resume => "post",
             Endpoint::Health | Endpoint::State | Endpoint::Events => "get",
         }
     }
@@ -125,7 +128,20 @@ impl Endpoint {
                 "parameters": id,
                 "responses": {
                     "200": { "description": "The stream of the events.", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+                    "404": errors("There is no such run: it never existed, or it ended long ago."),
+                },
+            }),
+            Endpoint::Resume => json!({
+                "summary": "Resumes a run suspended waiting for human input.",
+                "parameters": id,
+                "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResumeRequest" } } } },
+                "responses": {
+                    "200": { "description": "The run accepted the human input and resumed.", "content": { "application/json": { "schema": {
+                        "type": "object", "properties": { "status": { "const": "resumed" } }, "required": ["status"], "additionalProperties": false,
+                    } } } },
+                    "400": errors("The body is not a JSON object with `input`."),
                     "404": errors("There is no such run: it never existed, or it was forgotten (see `retention_seconds`)."),
+                    "409": errors("The run is not currently waiting for human input."),
                 },
             }),
         }
@@ -238,9 +254,18 @@ fn schemas() -> Value {
             "required": ["phase", "path", "rule", "message"],
             "additionalProperties": false,
         },
+        "ResumeRequest": {
+            "type": "object",
+            "properties": {
+                "input": { "type": "string", "description": "Human-supplied input or approval payload delivered to the suspended run." },
+            },
+            "required": ["input"],
+            "additionalProperties": false,
+        },
         "State": {
             "oneOf": [
                 { "type": "object", "properties": { "state": { "const": "running" } }, "required": ["state"], "additionalProperties": false },
+                { "type": "object", "properties": { "state": { "const": "waiting" }, "prompt": { "type": "string", "description": "The question or approval request shown to the human reviewer." } }, "required": ["state", "prompt"], "additionalProperties": false },
                 { "type": "object", "properties": { "state": { "const": "done" }, "result": { "$ref": "#/components/schemas/Result" } }, "required": ["state", "result"], "additionalProperties": false },
                 { "type": "object", "properties": { "state": { "const": "failed" }, "errors": { "type": "array", "items": { "$ref": "#/components/schemas/Error" } } }, "required": ["state", "errors"], "additionalProperties": false },
             ],

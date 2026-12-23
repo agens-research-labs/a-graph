@@ -185,3 +185,6 @@ mod traceparent_ignored;
 
 #[path = "url_env_wrong_host/url_env_wrong_host.rs"]
 mod url_env_wrong_host;
+
+#[path = "runs_resume/runs_resume.rs"]
+mod runs_resume;

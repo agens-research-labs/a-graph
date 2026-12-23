@@ -55,8 +55,11 @@ services:
 
 - `POST /run` runs the graph and answers when it is done.
 - `POST /runs` starts it and answers at once with the id of the run. `GET /runs/{id}/events` then sends its events as
-  they happen, as Server-Sent Events, and `GET /runs/{id}` tells its state. A run is kept for `retention_seconds`
-  after it ends, then it is forgotten. Its id is random: whoever knows it can watch the run.
+  they happen, as Server-Sent Events, `GET /runs/{id}` tells its state (`running`, `waiting`, `done`, or `failed`), and
+  `POST /runs/{id}/resume` delivers `{ "input": "..." }` to a run suspended in state `waiting` (returning `200`, `400`
+  on a malformed body, `404` for an unknown run, or `409` with `run_not_waiting` if the run is not waiting). A run is
+  kept for `retention_seconds` after it ends, then it is forgotten. Its id is random: whoever knows it can watch or
+  resume the run.
 - `GET /health` tells that the service is up.
 
 A request of `POST /run` or `POST /runs` may carry a `traceparent` header (W3C Trace Context): the run then goes in

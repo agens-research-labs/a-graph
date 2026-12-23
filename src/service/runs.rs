@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use tokio::sync::{Notify, OwnedSemaphorePermit, watch};
+use tokio::sync::{Notify, OwnedSemaphorePermit, oneshot, watch};
 
 use super::rules::{SESSION_MARKER, valid_session};
 use crate::error::{Error, Path, Phase, Rule};
@@ -37,12 +37,18 @@ pub(super) struct RunState {
     notify: Notify,
 }
 
+struct Waiting {
+    prompt: String,
+    tx: oneshot::Sender<String>,
+}
+
 struct Inner {
     /// The events kept; the first has the index `dropped`.
     events: VecDeque<(String, Value)>,
     /// How many events were dropped, the oldest, to keep at most `max_events`.
     dropped: usize,
     max_events: usize,
+    waiting: Option<Waiting>,
     outcome: Option<Outcome>,
     finished: Option<Instant>,
 }
@@ -54,6 +60,7 @@ impl RunState {
                 events: VecDeque::new(),
                 dropped: 0,
                 max_events,
+                waiting: None,
                 outcome: None,
                 finished: None,
             }),
@@ -102,10 +109,45 @@ impl RunState {
         self.notify.notified()
     }
 
-    /// `{ "state": "running" | "done" | "failed", "result" | "errors" }`.
+    /// Suspends the run until a human supplies input via `resume`.
+    #[allow(dead_code)]
+    pub(super) fn wait_for_resume(&self, prompt: String) -> oneshot::Receiver<String> {
+        let (tx, rx) = oneshot::channel();
+        {
+            let mut inner = self.inner.lock().unwrap();
+            inner.waiting = Some(Waiting {
+                prompt: prompt.clone(),
+                tx,
+            });
+        }
+        self.push("run.waiting".into(), json!({ "prompt": prompt }));
+        rx
+    }
+
+    /// Delivers human input to a suspended run. Returns `false` if the run is not waiting.
+    pub(super) fn resume(&self, input: String) -> bool {
+        let waiting = {
+            let mut inner = self.inner.lock().unwrap();
+            inner.waiting.take()
+        };
+        let Some(waiting) = waiting else {
+            return false;
+        };
+        let sent = waiting.tx.send(input).is_ok();
+        if sent {
+            self.push("run.resumed".into(), json!({}));
+        }
+        sent
+    }
+
+    /// `{ "state": "running" | "waiting" | "done" | "failed", ... }`.
     pub(super) fn status(&self) -> Value {
-        match &self.inner.lock().unwrap().outcome {
-            None => json!({ "state": "running" }),
+        let inner = self.inner.lock().unwrap();
+        match &inner.outcome {
+            None => match &inner.waiting {
+                Some(w) => json!({ "state": "waiting", "prompt": w.prompt }),
+                None => json!({ "state": "running" }),
+            },
             Some(Outcome::Done(v)) => json!({ "state": "done", "result": v }),
             Some(Outcome::Failed(v)) => json!({ "state": "failed", "errors": v["errors"] }),
         }
@@ -541,5 +583,22 @@ mod tests {
         );
         state.finish(Outcome::Done(json!({ "items": [] })));
         assert_eq!(names(&state, 0), ["dropped 2", "e2", "e3", "e4", "result"]);
+    }
+
+    #[tokio::test]
+    async fn hitl_wait_and_resume() {
+        let state = RunState::new(16);
+        assert_eq!(state.status(), json!({ "state": "running" }));
+        assert!(!state.resume("too early".into()));
+
+        let rx = state.wait_for_resume("Approve deployment?".into());
+        assert_eq!(
+            state.status(),
+            json!({ "state": "waiting", "prompt": "Approve deployment?" })
+        );
+        assert!(state.resume("approved".into()));
+        assert_eq!(rx.await.unwrap(), "approved");
+        assert_eq!(state.status(), json!({ "state": "running" }));
+        assert!(!state.resume("duplicate".into()));
     }
 }
