@@ -212,7 +212,7 @@ trace in Jaeger.
   one fails when it runs.
 - Audio and video in: no provider takes them yet.
 - A `react` inside a `react`.
-- The batch of Gemini, and of Vertex AI with publisher `google`.
+- The batch of Gemini.
 - A sandbox for the programs a graph starts (a `stdio` tool or utility, an MCP server over stdio, the script of a
   skill): each runs with the rights of the user who runs `a-graph`.
 

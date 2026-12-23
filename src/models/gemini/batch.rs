@@ -88,14 +88,14 @@ impl Gemini {
             split_gcs(&cfg.output_uri_prefix).ok_or_else(|| bad_uri("output_uri_prefix", &cfg.output_uri_prefix))?;
 
         let mut results: Vec<BatchResult> = Vec::new();
-        let mut sent: Vec<(String, String)> = Vec::new(); // (record key, request id)
+        let mut sent: Vec<(String, String, Value)> = Vec::new(); // (record key, request id, request body)
         let mut lines = Vec::new();
         for r in requests {
             match self.batch_record(&r.invocation) {
                 Ok(request_body) => {
                     let record_key = format!("REC{:08}", sent.len());
                     lines.push(json!({ "key": record_key, "request": request_body }).to_string());
-                    sent.push((record_key, r.id));
+                    sent.push((record_key, r.id, request_body));
                 }
                 // a request that cannot go in a batch does not stop the others
                 Err(e) => results.push(BatchResult {
@@ -226,6 +226,7 @@ impl Gemini {
         }
 
         let mut by_key: HashMap<String, Value> = HashMap::new();
+        let mut without_key: Vec<Value> = Vec::new();
         for obj_name in object_names {
             let text = self.download_gcs_object(cfg, &out_bucket, &obj_name).await?;
             for line in text.lines().filter(|l| !l.trim().is_empty()) {
@@ -233,12 +234,20 @@ impl Gemini {
                     .map_err(|e| self.who.invalid(format!("a result line is not JSON: {e}")))?;
                 if let Some(k) = v.get("key").and_then(Value::as_str) {
                     by_key.insert(k.to_string(), v);
+                } else {
+                    without_key.push(v);
                 }
             }
         }
 
-        for (record_key, id) in sent {
-            let result = match by_key.remove(&record_key) {
+        for (record_key, id, request_body) in sent {
+            let matched = by_key.remove(&record_key).or_else(|| {
+                without_key
+                    .iter()
+                    .position(|line| line.get("request") == Some(&request_body))
+                    .map(|idx| without_key.remove(idx))
+            });
+            let result = match matched {
                 None => Err(self.who.invalid(format!("the batch has no result for request `{id}`"))),
                 Some(line) => self.parse_batch_line(&line),
             };
@@ -422,7 +431,7 @@ impl Gemini {
         }
         if let Some(schema) = &call.schema {
             config.insert("responseMimeType".into(), json!("application/json"));
-            config.insert("responseSchema".into(), schema.clone());
+            config.insert("responseJsonSchema".into(), schema.clone());
         }
         if !config.is_empty() {
             body.insert("generationConfig".into(), Value::Object(config));

@@ -111,7 +111,12 @@ async fn vertex_batch_flow() {
 
     let mut inv1 = call("first question");
     inv1.system = "be concise".into();
-    inv1.schema = Some(json!({ "type": "object", "properties": { "a": { "type": "integer" } } }));
+    inv1.schema = Some(json!({
+        "type": "object",
+        "properties": { "a": { "type": "integer" } },
+        "required": ["a"],
+        "additionalProperties": false
+    }));
     inv1.reasoning = Some(Reasoning::Low);
     inv1.max_tokens = Some(100);
 
@@ -196,6 +201,19 @@ async fn vertex_batch_flow() {
         ]
     );
 
+    // Verify uploaded JSONL uses responseJsonSchema (not deprecated responseSchema) with additionalProperties: false
+    let uploaded_text = uploaded.lock().unwrap().clone();
+    let first_record: Value = serde_json::from_str(uploaded_text.lines().next().unwrap()).unwrap();
+    assert_eq!(
+        first_record["request"]["generationConfig"]["responseJsonSchema"]["additionalProperties"],
+        json!(false)
+    );
+    assert!(
+        first_record["request"]["generationConfig"]
+            .get("responseSchema")
+            .is_none()
+    );
+
     // Bearer token was sent on all requests
     assert!(
         seen.lock()
@@ -203,4 +221,89 @@ async fn vertex_batch_flow() {
             .iter()
             .all(|r| r.headers.contains("authorization: bearer test-bearer-token"))
     );
+}
+
+/// When output JSONL omits `key` and echoes only `request` (as documented on the Vertex AI batch
+/// prediction page), responses are still matched back to their requests even when out of order.
+#[tokio::test]
+async fn vertex_batch_matches_by_request_without_key() {
+    let uploaded = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let uploaded_srv = Arc::clone(&uploaded);
+
+    let (base, _) = serve(move |req: &Req| {
+        if req.method == "POST" && req.path.starts_with("/upload/storage/v1/b/in-bucket/o") {
+            let recs: Vec<Value> = req
+                .body
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .map(|l| serde_json::from_str::<Value>(l).unwrap()["request"].clone())
+                .collect();
+            *uploaded_srv.lock().unwrap() = recs;
+            return Resp::ok(r#"{"name":"in/a-graph.jsonl"}"#);
+        }
+        if req.method == "POST" && req.path == "/v1/projects/my-project/locations/us-central1/batchPredictionJobs" {
+            return Resp::ok(
+                json!({
+                    "name": "projects/my-project/locations/us-central1/batchPredictionJobs/job100",
+                    "state": "JOB_STATE_SUCCEEDED",
+                    "outputInfo": { "gcsOutputDirectory": "gs://out-bucket/out/prediction-2" }
+                })
+                .to_string(),
+            );
+        }
+        if req.method == "GET" && req.path == "/v1/projects/my-project/locations/us-central1/batchPredictionJobs/job100"
+        {
+            return Resp::ok(
+                json!({
+                    "name": "job100",
+                    "state": "JOB_STATE_SUCCEEDED",
+                    "outputInfo": { "gcsOutputDirectory": "gs://out-bucket/out/prediction-2" }
+                })
+                .to_string(),
+            );
+        }
+        if req.method == "GET" && req.path.starts_with("/storage/v1/b/out-bucket/o?prefix=") {
+            return Resp::ok(json!({ "items": [{ "name": "out/prediction-2/predictions.jsonl" }] }).to_string());
+        }
+        if req.method == "GET" && req.path.contains("predictions.jsonl") {
+            let recs = uploaded_srv.lock().unwrap();
+            // Return out of order (second before first) and WITHOUT any `key` field
+            let line_b = json!({
+                "status": "",
+                "request": recs[1],
+                "response": { "candidates": [{ "content": { "role": "model", "parts": [{ "text": "ans-2" }] }, "finishReason": "STOP" }] }
+            });
+            let line_a = json!({
+                "status": "",
+                "request": recs[0],
+                "response": { "candidates": [{ "content": { "role": "model", "parts": [{ "text": "ans-1" }] }, "finishReason": "STOP" }] }
+            });
+            return Resp::ok(format!("{line_b}\n{line_a}\n"));
+        }
+        Resp::status(404, "{}")
+    })
+    .await;
+
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let results = vertex_batch_client(&base)
+        .invoke_batch(
+            vec![
+                BatchRequest {
+                    id: "r1".into(),
+                    invocation: call("q1"),
+                },
+                BatchRequest {
+                    id: "r2".into(),
+                    invocation: call("q2"),
+                },
+            ],
+            tx,
+        )
+        .await
+        .unwrap();
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].id, "r1");
+    assert_eq!(results[0].result.as_ref().unwrap().message.as_deref(), Some("ans-1"));
+    assert_eq!(results[1].id, "r2");
+    assert_eq!(results[1].result.as_ref().unwrap().message.as_deref(), Some("ans-2"));
 }
