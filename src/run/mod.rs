@@ -9,6 +9,7 @@ mod mcp;
 mod memory;
 mod node;
 mod output;
+pub mod replay;
 mod sources;
 mod structured;
 mod tools;

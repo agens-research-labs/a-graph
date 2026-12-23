@@ -46,6 +46,12 @@ struct Cli {
     /// Write only `node: text` for each result, instead of the JSON document.
     #[arg(long = "chat_mode")]
     chat_mode: bool,
+    /// Replay a single node in isolation using inputs recorded in `--from-log`.
+    #[arg(long, value_name = "NODE", requires = "from_log", conflicts_with_all = ["check", "serve", "chat_mode", "message", "print_schema", "print_docs", "print_service_schema", "print_service_docs", "print_service_api"])]
+    replay_node: Option<String>,
+    /// Path to a JSONL log file from a previous run (used with `--replay-node`).
+    #[arg(long, value_name = "PATH", requires = "replay_node")]
+    from_log: Option<std::path::PathBuf>,
     /// Print the JSON Schema of the graph file (`spec/graph.schema.json`).
     #[arg(long, conflicts_with_all = ["file", "message", "check", "serve", "chat_mode", "print_docs"])]
     print_schema: bool,
@@ -125,6 +131,29 @@ async fn start(cli: Cli) -> ExitCode {
     };
     if cli.check {
         return ExitCode::SUCCESS;
+    }
+
+    if let (Some(node_id), Some(log_path)) = (cli.replay_node, cli.from_log) {
+        let log_text = match std::fs::read_to_string(&log_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("a-graph: cannot read `{}`: {e}", log_path.display());
+                return ExitCode::from(USAGE);
+            }
+        };
+        let program = Arc::new(program);
+        let outcome = program.replay_node(&node_id, &log_text).await;
+        a_graph::run::close(program).await;
+        return match outcome {
+            Ok(val) => {
+                println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(FAILED)
+            }
+        };
     }
 
     let message = match cli.message {
