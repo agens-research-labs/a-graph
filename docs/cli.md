@@ -5,6 +5,7 @@ a-graph graph.yml "the message"                # checks the file, then runs it
 cat question.txt | a-graph graph.yml           # without a message, the standard input is the message
 a-graph graph.yml "the message" --chat_mode    # only `node: text`, one line for each result
 a-graph --check graph.yml                      # only checks the file: nothing runs
+a-graph --print-mermaid graph.yml              # checks the file and prints its Mermaid flowchart
 a-graph --serve service.yml                    # starts the HTTP service
 a-graph --print-schema                         # the JSON Schema of the graph file
 a-graph --print-docs                           # the reference of the graph file, in Markdown
@@ -18,6 +19,10 @@ a-graph --version                              # the version
 ## The service
 
 `--serve` starts the HTTP service instead of running a graph: see [the HTTP service](serve.md).
+
+`--print-mermaid <graph.yml>` checks the graph (as `--check` does) and writes a Mermaid `flowchart TD` diagram of its
+nodes, groups (`linear`, `parallel`, `concurrent`, `batch`), `react` blocks, and validation judges to the standard
+output without running any model.
 
 ## The schema and the reference
 

@@ -90,14 +90,15 @@ impl<'a> Renderer<'a> {
         let indent = "    ".repeat(depth);
         let inner = "    ".repeat(depth + 1);
         let sub = self.fresh_sub();
-        let title = match group.pattern {
-            Pattern::Linear => "linear".to_string(),
-            Pattern::Parallel => "parallel".to_string(),
-            Pattern::Concurrent => match group.limit {
-                Some(n) => format!("concurrent (limit {n})"),
-                None => "concurrent".to_string(),
-            },
-            Pattern::Batch => "batch".to_string(),
+        let base = match group.pattern {
+            Pattern::Linear => "linear",
+            Pattern::Parallel => "parallel",
+            Pattern::Concurrent => "concurrent",
+            Pattern::Batch => "batch",
+        };
+        let title = match group.limit {
+            Some(n) => format!("{base} (limit {n})"),
+            None => base.to_string(),
         };
         let _ = writeln!(self.out, "{indent}subgraph {sub}[\"{title}\"]");
         let in_id = self.emit_entity(group.r#in, depth + 1);
