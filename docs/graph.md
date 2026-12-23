@@ -525,6 +525,8 @@ The form with `url` and `access`:
 | `top_p` | no | number | Given to the provider as it is written. |
 | `max_tokens` | no | whole number | The most tokens of the answer: the cap on the cost, set for each node. Mandatory with `anthropic`, and with publisher `anthropic` on `vertex_ai` and `azure_foundry`; without it the provider decides. |
 | `reasoning` | no | `off`, `minimal`, `low`, `medium`, `high` or `max` | How much the model reasons, sent in the form of its provider; a level the provider does not have is replaced by the nearest one. Without it nothing is sent. `off` is an error on `gemini` and with publisher `google`. |
+| `retries` | no | whole number | How many times a transient failure (network error, HTTP 429, or 5xx) is retried with exponential backoff before failing or falling back. The default is 0. |
+| `fallback` | no | list of: the id of a model | Ordered list of fallback model ids tried when the primary model fails with a transient error after exhausting its retries. |
 
 ## `graph.nodes[].external`
 
@@ -684,6 +686,8 @@ The form with `url` and `access`:
 | `top_p` | no | number | Given to the provider as it is written. |
 | `max_tokens` | no | whole number | The most tokens of the answer: the cap on the cost, set for each node. Mandatory with `anthropic`, and with publisher `anthropic` on `vertex_ai` and `azure_foundry`; without it the provider decides. |
 | `reasoning` | no | `off`, `minimal`, `low`, `medium`, `high` or `max` | How much the model reasons, sent in the form of its provider; a level the provider does not have is replaced by the nearest one. Without it nothing is sent. `off` is an error on `gemini` and with publisher `google`. |
+| `retries` | no | whole number | How many times a transient failure (network error, HTTP 429, or 5xx) is retried with exponential backoff before failing or falling back. The default is 0. |
+| `fallback` | no | list of: the id of a model | Ordered list of fallback model ids tried when the primary model fails with a transient error after exhausting its retries. |
 
 ## `graph.nodes[].validation-node.resources`
 

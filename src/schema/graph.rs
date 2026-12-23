@@ -13,6 +13,12 @@ const NODE_MODEL: Shape = Shape::Map(&[
     Field::opt(REASONING, Shape::Words(&["off", "minimal", "low", "medium", "high", "max"])).doc(
         "How much the model reasons, sent in the form of its provider; a level the provider does not have is replaced by the nearest one. Without it nothing is sent. `off` is an error on `gemini` and with publisher `google`.",
     ),
+    Field::opt(RETRIES, Shape::Int).doc(
+        "How many times a transient failure (network error, HTTP 429, or 5xx) is retried with exponential backoff before failing or falling back. The default is 0.",
+    ),
+    Field::opt(FALLBACK, Shape::List(&Shape::Ref(Kind::Model))).doc(
+        "Ordered list of fallback model ids tried when the primary model fails with a transient error after exhausting its retries.",
+    ),
 ]);
 
 /// The utilities of a vectordb of a node: on the question before it goes, on the chunks before the prompt.
