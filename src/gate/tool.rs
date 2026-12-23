@@ -67,9 +67,7 @@ pub(crate) async fn http(
     headers: &std::collections::BTreeMap<String, String>,
     arguments: &Value,
 ) -> Result<ToolOutcome, String> {
-    let client = crate::net::client()
-        .build()
-        .map_err(|e| format!("cannot build the HTTP client: {e}"))?;
+    let client = crate::net::shared_client().map_err(|e| format!("cannot build the HTTP client: {e}"))?;
     let mut request = client.post(url).json(arguments);
     for (name, var) in headers {
         let value = std::env::var(var).map_err(|_| format!("environment variable `{var}` is not set"))?;

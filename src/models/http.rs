@@ -1,5 +1,6 @@
 //! What the REST providers share: the client and the way a call is sent and read.
 
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -10,8 +11,15 @@ use super::identity::Identity;
 /// A call can take minutes (long outputs, reasoning).
 pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(600);
 
+/// Process-wide HTTP client for model and embedding calls, sharing the TLS root store and
+/// keep-alive / HTTP/2 connection pool across nodes and across requests of `a-graph --serve`.
 pub(crate) fn client() -> Result<reqwest::Client, reqwest::Error> {
-    crate::net::client().timeout(CALL_TIMEOUT).build()
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Ok(c.clone());
+    }
+    let built = crate::net::client().timeout(CALL_TIMEOUT).build()?;
+    Ok(CLIENT.get_or_init(|| built).clone())
 }
 
 /// Where a provider writes the parts of its error answers, as JSON pointers tried in order. Each REST provider

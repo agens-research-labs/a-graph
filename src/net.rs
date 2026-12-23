@@ -1,9 +1,24 @@
 //! Small URL helpers shared by the blocks, and the HTTP client they all start from.
 
+use std::sync::OnceLock;
+
 /// The builder of every HTTP client. Redirects are not followed: the host of a redirect is not
 /// checked against `allowed_hosts`, so a 3xx is an answer like any other non-2xx.
 pub(crate) fn client() -> reqwest::ClientBuilder {
     reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
+}
+
+/// Process-wide HTTP client with no default timeout (callers bound requests with `tokio::time::timeout`
+/// or per-request timeouts). Reuses the TLS configuration and HTTP/1.1 + HTTP/2 connection pool across
+/// calls and across requests of `a-graph --serve`; safe to share because `reqwest` is built without
+/// cookies, redirects are disabled, and all credentials are attached per request.
+pub(crate) fn shared_client() -> Result<reqwest::Client, reqwest::Error> {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Ok(c.clone());
+    }
+    let built = client().build()?;
+    Ok(CLIENT.get_or_init(|| built).clone())
 }
 
 /// The value of a header that carries a secret, marked sensitive: `Debug` hides it, and an HTTP/2
@@ -104,5 +119,13 @@ mod tests {
         assert_eq!(v.to_str().unwrap(), "Bearer t");
         assert_eq!(format!("{v:?}"), "Sensitive");
         assert!(super::secret_value("a\nb").is_err());
+    }
+
+    /// `shared_client` builds cleanly and can be cloned repeatedly.
+    #[test]
+    fn shared_client_reuses() {
+        let a = super::shared_client().unwrap();
+        let b = super::shared_client().unwrap();
+        drop((a, b));
     }
 }

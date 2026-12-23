@@ -39,6 +39,7 @@ pub(super) async fn deliver(
     for attempt in 0..=d.retries {
         match client
             .post(url)
+            .timeout(d.timeout)
             .headers(headers.clone())
             .body(body.clone())
             .send()

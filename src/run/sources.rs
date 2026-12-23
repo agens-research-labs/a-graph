@@ -83,7 +83,7 @@ impl Program {
         if wanted.is_empty() {
             return Ok(());
         }
-        let client = crate::net::client().build().map_err(|e| {
+        let client = crate::net::shared_client().map_err(|e| {
             Error::new(
                 Phase::Execution,
                 Path::root().key(key::RESOURCES),
