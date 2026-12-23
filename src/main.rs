@@ -4,6 +4,7 @@
 //! a-graph graph.yml "the message"       # checks the file and runs it
 //! cat question.txt | a-graph graph.yml  # without a message, it is read from the standard input
 //! a-graph --check graph.yml             # only checks the file
+//! a-graph --print-mermaid graph.yml     # prints the graph as a Mermaid flowchart
 //! a-graph --print-schema                # the JSON Schema of the graph file
 //! a-graph --print-docs                  # the reference of the graph file, in Markdown
 //! a-graph --print-service-schema        # the JSON Schema of the file of the service
@@ -40,6 +41,9 @@ struct Cli {
     /// Only check the file: nothing is run.
     #[arg(long)]
     check: bool,
+    /// Check the file and print the graph as a Mermaid flowchart: nothing is run.
+    #[arg(long, conflicts_with_all = ["check", "serve", "chat_mode", "message", "print_schema", "print_docs", "print_service_schema", "print_service_docs", "print_service_api"])]
+    print_mermaid: bool,
     /// Start the service. The file is then the configuration of the service, not a graph.
     #[arg(long, conflicts_with_all = ["check", "chat_mode", "message"])]
     serve: bool,
@@ -124,6 +128,10 @@ async fn start(cli: Cli) -> ExitCode {
         }
     };
     if cli.check {
+        return ExitCode::SUCCESS;
+    }
+    if cli.print_mermaid {
+        print!("{}", a_graph::graph::to_mermaid(&program.nodes, &program.edges));
         return ExitCode::SUCCESS;
     }
 
