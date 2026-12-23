@@ -11,15 +11,17 @@ pub enum Endpoint {
     Run,
     Start,
     State,
+    Cancel,
     Events,
 }
 
 impl Endpoint {
-    pub const ALL: [Endpoint; 5] = [
+    pub const ALL: [Endpoint; 6] = [
         Endpoint::Health,
         Endpoint::Run,
         Endpoint::Start,
         Endpoint::State,
+        Endpoint::Cancel,
         Endpoint::Events,
     ];
 
@@ -28,15 +30,16 @@ impl Endpoint {
             Endpoint::Health => "/health",
             Endpoint::Run => "/run",
             Endpoint::Start => "/runs",
-            Endpoint::State => "/runs/{id}",
+            Endpoint::State | Endpoint::Cancel => "/runs/{id}",
             Endpoint::Events => "/runs/{id}/events",
         }
     }
 
-    /// `get` or `post`, as OpenAPI writes it.
+    /// `get`, `post` or `delete`, as OpenAPI writes it.
     pub fn method(self) -> &'static str {
         match self {
             Endpoint::Run | Endpoint::Start => "post",
+            Endpoint::Cancel => "delete",
             Endpoint::Health | Endpoint::State | Endpoint::Events => "get",
         }
     }
@@ -119,15 +122,37 @@ impl Endpoint {
                     "404": errors("There is no such run: it never existed, or it was forgotten (see `retention_seconds`)."),
                 },
             }),
-            Endpoint::Events => json!({
-                "summary": "The events of a run, as Server-Sent Events.",
-                "description": "The events already happened, then the new ones as they come, and at the end the event `result` (its data is the JSON of `POST /run`) or `error` (its data is `{ \"errors\": [...] }`); then the stream closes. Connecting again gives it all again. A run keeps its last 1000 events: a watcher that comes after older ones were dropped first gets the event `dropped`, `{ \"count\": n }`, with how many it missed. The events are those of the `verbose` of the graph, at its level: with `off` only the last one; with `steps` `run.start`, `run.end`, `node.start`, `node.end`, `group.start`, `group.end` and the warnings and errors; with `detail` also `model.call`, `tool.call`, `utility.call`, `read.vectordb`, `read.memory`, `read.media` and `read.prompt`. The data of an event is a JSON object with its fields and `node`; its contents only as the passport of the graph allows, otherwise `content_redacted: true`.",
+            Endpoint::Cancel => json!({
+                "summary": "Cancels a run in progress.",
+                "description": "Stops a running graph gracefully (closing MCP servers and cancelling active provider batch jobs) and releases its `max_runs` permit. If the run already ended, answers 200 with its current state.",
                 "parameters": id,
                 "responses": {
-                    "200": { "description": "The stream of the events.", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+                    "200": { "description": "The run had already ended: its current state.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/State" } } } },
+                    "202": { "description": "Cancellation requested. A run that finishes its last node before the stop signal takes effect may still end in state `done`.", "content": { "application/json": { "schema": {
+                        "type": "object", "properties": { "state": { "const": "cancelling" } }, "required": ["state"], "additionalProperties": false,
+                    } } } },
                     "404": errors("There is no such run: it never existed, or it was forgotten (see `retention_seconds`)."),
                 },
             }),
+            Endpoint::Events => {
+                let mut params = id.as_array().cloned().unwrap_or_default();
+                params.push(json!({
+                    "name": "Last-Event-ID",
+                    "in": "header",
+                    "required": false,
+                    "description": "Resume streaming after the event with this numeric id (standard SSE reconnection).",
+                    "schema": { "type": "string" }
+                }));
+                json!({
+                    "summary": "The events of a run, as Server-Sent Events.",
+                    "description": "The events already happened (or those after `Last-Event-ID`), then the new ones as they come, and at the end the event `result` (its data is the JSON of `POST /run`) or `error` (its data is `{ \"errors\": [...] }`); then the stream closes. Each event carries a monotonic `id` for `Last-Event-ID` reconnection. A run keeps its last 1000 events: a watcher that comes after older ones were dropped first gets the event `dropped`, `{ \"count\": n }`, with how many it missed. The events are those of the `verbose` of the graph, at its level: with `off` only the last one; with `steps` `run.start`, `run.end`, `node.start`, `node.end`, `group.start`, `group.end` and the warnings and errors; with `detail` also `model.call`, `tool.call`, `utility.call`, `read.vectordb`, `read.memory`, `read.media` and `read.prompt`. The data of an event is a JSON object with its fields and `node`; its contents only as the passport of the graph allows, otherwise `content_redacted: true`.",
+                    "parameters": params,
+                    "responses": {
+                        "200": { "description": "The stream of the events.", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+                        "404": errors("There is no such run: it never existed, or it was forgotten (see `retention_seconds`)."),
+                    },
+                })
+            }
         }
     }
 }

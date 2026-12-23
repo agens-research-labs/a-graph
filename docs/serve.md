@@ -55,8 +55,14 @@ services:
 
 - `POST /run` runs the graph and answers when it is done.
 - `POST /runs` starts it and answers at once with the id of the run. `GET /runs/{id}/events` then sends its events as
-  they happen, as Server-Sent Events, and `GET /runs/{id}` tells its state. A run is kept for `retention_seconds`
-  after it ends, then it is forgotten. Its id is random: whoever knows it can watch the run.
+  they happen, as Server-Sent Events (each with a monotonic `id`, so a watcher can reconnect with the `Last-Event-ID`
+  header and receive only later events), `GET /runs/{id}` tells its state, and `DELETE /runs/{id}` cancels a run in
+  progress. A run is kept for `retention_seconds` after it ends, then it is forgotten. Its id is random: whoever knows
+  it can watch or cancel the run.
+- `DELETE /runs/{id}` answers `202` (`{ "state": "cancelling" }`) while the run is going on, `200` with its final state
+  if it already ended, or `404` if there is no such run. A cancelled run stops gracefully (closing MCP servers and
+  cancelling active provider batch jobs) and ends as `failed` with the rule `run_cancelled`; if the run finishes its
+  last node right as `DELETE` arrives, it may answer `202` and still end `done`.
 - `GET /health` tells that the service is up.
 
 A request of `POST /run` or `POST /runs` may carry a `traceparent` header (W3C Trace Context): the run then goes in

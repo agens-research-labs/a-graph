@@ -177,16 +177,17 @@ pub async fn serve(config: ServiceConfig, shutdown: impl Future<Output = ()> + S
 
 /// The handler of a route, on the method the API gives it.
 fn handler(e: Endpoint) -> MethodRouter<Arc<App>> {
-    let method = if e.method() == "post" {
-        MethodFilter::POST
-    } else {
-        MethodFilter::GET
+    let method = match e.method() {
+        "post" => MethodFilter::POST,
+        "delete" => MethodFilter::DELETE,
+        _ => MethodFilter::GET,
     };
     match e {
         Endpoint::Health => on(method, || async { Json200(json!({ "status": "ok" })) }),
         Endpoint::Run => on(method, run),
         Endpoint::Start => on(method, start),
         Endpoint::State => on(method, state),
+        Endpoint::Cancel => on(method, cancel),
         Endpoint::Events => on(method, events),
     }
 }
@@ -423,7 +424,7 @@ async fn run(
     let task = tokio::spawn(async move {
         let _permit = permit;
         let _using = using;
-        run_within(program, &message, timeout, deadline).await
+        run_within(program, &message, timeout, deadline, None).await
     });
     let outcome = task.await.unwrap_or_else(|e| {
         Err(Error::new(
@@ -497,12 +498,28 @@ async fn state(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> Res
     }
 }
 
-/// The events already happened, then the new ones as they come, and at the end `result` or `error`.
-async fn events(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> Response {
+async fn cancel(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> Response {
+    match app.runs.get(&id) {
+        Some(run) if run.cancel() => {
+            (StatusCode::ACCEPTED, axum::Json(json!({ "state": "cancelling" }))).into_response()
+        }
+        Some(run) => Json200(run.status()).into_response(),
+        None => not_found(&id),
+    }
+}
+
+/// The events already happened (or those after `Last-Event-ID`), then the new ones as they come,
+/// and at the end `result` or `error`.
+async fn events(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, headers: axum::http::HeaderMap) -> Response {
     let Some(run) = app.runs.get(&id) else {
         return not_found(&id);
     };
-    let stream = futures_util::stream::unfold((run, 0usize, false), |(run, index, finished)| async move {
+    let start_index = headers
+        .get("last-event-id")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .map_or(0, |n| n.saturating_add(1));
+    let stream = futures_util::stream::unfold((run, start_index, false), |(run, index, finished)| async move {
         if finished {
             return None;
         }
@@ -523,8 +540,10 @@ async fn events(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> Re
             };
             match step {
                 Some(Next::Event(name, data)) => {
-                    let event: Result<SseEvent, Infallible> =
-                        Ok(SseEvent::default().event(name).data(data.to_string()));
+                    let event: Result<SseEvent, Infallible> = Ok(SseEvent::default()
+                        .id(index.to_string())
+                        .event(name)
+                        .data(data.to_string()));
                     return Some((event, (run, index + 1, false)));
                 }
                 Some(Next::Dropped(count)) => {
@@ -535,8 +554,10 @@ async fn events(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> Re
                     return Some((event, (run, index + count, false)));
                 }
                 Some(Next::Last(name, data)) => {
-                    let event: Result<SseEvent, Infallible> =
-                        Ok(SseEvent::default().event(name).data(data.to_string()));
+                    let event: Result<SseEvent, Infallible> = Ok(SseEvent::default()
+                        .id(index.to_string())
+                        .event(name)
+                        .data(data.to_string()));
                     return Some((event, (run, index, true)));
                 }
                 _ => {}

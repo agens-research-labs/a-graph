@@ -185,3 +185,9 @@ mod traceparent_ignored;
 
 #[path = "url_env_wrong_host/url_env_wrong_host.rs"]
 mod url_env_wrong_host;
+
+#[path = "runs_cancel/runs_cancel.rs"]
+mod runs_cancel;
+
+#[path = "runs_sse_resume/runs_sse_resume.rs"]
+mod runs_sse_resume;
