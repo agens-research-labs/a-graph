@@ -193,6 +193,9 @@ impl Llm for Gemini {
         if req.logprobs.is_some() {
             problems.push("the Gemini Interactions API gives no logprobs".to_string());
         }
+        if req.cache_system {
+            problems.push("explicit prompt caching (`cache: true`) is not supported on gemini".to_string());
+        }
         for t in &req.input_media {
             match t {
                 MediaKind::Md | MediaKind::Img(_) => {}

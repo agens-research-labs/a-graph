@@ -29,12 +29,12 @@ the contents are hidden. Even for public data, traces require the separate opt-i
 | `run.start` | info | | |
 | `run.end` | info | `duration` | |
 | `node.start` | info | `model` | |
-| `node.end` | info | `model`, `input_tokens`, `output_tokens`, `duration`, `stop`, `verdict` for a validation node, and `corrections` for a node whose answer was checked against a schema | |
+| `node.end` | info | `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `duration`, `stop`, `verdict` for a validation node, and `corrections` for a node whose answer was checked against a schema | |
 | `group.start` | info | `pattern` (`linear`, `parallel`, `concurrent`, `batch`, `react`), `branches` | |
 | `group.end` | info | `pattern`, `duration` | |
 | `model.start` | debug | `model`, `gen_ai.request.model`, `gen_ai.provider.name`, `gen_ai.operation.name`, and `server.address`, `server.port` when the address of the model is known | |
 | `model.error` | error | `model`, `gen_ai.provider.name`, `error.type`, `duration`, `message`, `http.response.status_code` when available, and the HTTP fields except on `bedrock` (see below) | `system_prompt`, `prompt`, `detail` |
-| `model.call` | debug | `model`, `input_tokens`, `output_tokens`, `duration`, `gen_ai.*`, and the HTTP fields except on `bedrock` (see below) | `system_prompt`, `prompt`, `answer`, `reasoning` |
+| `model.call` | debug | `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `duration`, `gen_ai.*`, and the HTTP fields except on `bedrock` (see below) | `system_prompt`, `prompt`, `answer`, `reasoning` |
 | `tool.call` | debug | `kind` (`tool`, `mcp`, `skill`), `name`, `duration`, `is_error` | `result` |
 | `structured.attempt` | debug when `valid`, warn otherwise | `model`, `mechanism` (`api`, `prompt`), `attempt`, `max_attempts`, `outcome` (`valid`, `not_json`, `incomplete`, `refused`, `schema_mismatch`), `message` | `reasons`, and `correction` when the answer is sent back |
 | `utility.call` | debug | `id`, `place`, `duration` | |

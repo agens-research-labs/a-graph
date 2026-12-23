@@ -200,6 +200,8 @@ impl Program {
             .field("model", model)
             .field("input_tokens", response.info.usage.input_tokens)
             .field("output_tokens", response.info.usage.output_tokens)
+            .field("cache_read_tokens", response.info.usage.cache_read_tokens)
+            .field("cache_write_tokens", response.info.usage.cache_write_tokens)
             .field("duration", response.info.execution_time)
             .field("stop", format!("{:?}", response.stop_reason));
         if let Some(v) = verdict {
@@ -302,6 +304,8 @@ impl Program {
             .field("gen_ai.usage.output_tokens", response.info.usage.output_tokens)
             .field("input_tokens", response.info.usage.input_tokens)
             .field("output_tokens", response.info.usage.output_tokens)
+            .field("cache_read_tokens", response.info.usage.cache_read_tokens)
+            .field("cache_write_tokens", response.info.usage.cache_write_tokens)
             .field("duration", response.info.execution_time)
             .content("system_prompt", call.system.clone())
             .content("prompt", call.user.clone())

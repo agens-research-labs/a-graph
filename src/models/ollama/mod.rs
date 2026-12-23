@@ -77,6 +77,9 @@ impl Llm for Ollama {
         if req.batch {
             problems.push("this server has no batch".to_string());
         }
+        if req.cache_system {
+            problems.push("explicit prompt caching (`cache: true`) is not supported on this server".to_string());
+        }
         for t in &req.input_media {
             match t {
                 MediaKind::Md | MediaKind::Img(_) => {}

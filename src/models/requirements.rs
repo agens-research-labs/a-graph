@@ -23,6 +23,8 @@ pub struct ModelRequirements {
     pub uses_tools: bool,
     /// The node runs in a `batch` block.
     pub batch: bool,
+    /// The node's prompt has `cache: true`.
+    pub cache_system: bool,
 }
 
 /// A media resource with `generate`, as the model has to produce it.

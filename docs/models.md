@@ -117,6 +117,9 @@ it cannot do is an error (`not_supported`).
 - A node that uses an `anthropic` model, or publisher `anthropic` on `vertex_ai` or `azure_foundry`, must set
   `max_tokens`.
 - `gemini`, and `vertex_ai` with publisher `google`, cannot switch reasoning off: `reasoning: off` is an error.
+- Explicit prompt caching (`cache: true` on a prompt) is supported on `anthropic` (including `vertex_ai` and
+  `azure_foundry` with publisher `anthropic`) and on non-batch `bedrock` calls; on all other providers and on Bedrock
+  batches it is refused at load (`not_supported`). See [prompts](prompts.md#prompt-caching).
 - With `openai`, `gemini` and `mistral` (and their publishers) an output `schema` and a produced media cannot be asked
   together: the media comes with no text to match the schema (`not_supported`).
 - Schema: an output `schema`, and the verdict of a judge or the routing output of a `react` with
