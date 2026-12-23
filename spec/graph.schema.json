@@ -760,11 +760,11 @@
                 "properties": {
                   "input_uri": {
                     "type": "string",
-                    "description": "Where the requests of the batch are read from."
+                    "description": "The `gs://` folder where the requests of the batch are uploaded as JSONL."
                   },
                   "output_uri_prefix": {
                     "type": "string",
-                    "description": "Where the answers of the batch are written."
+                    "description": "The `gs://` folder prefix where Vertex AI writes the batch answers."
                   }
                 },
                 "required": [
@@ -772,7 +772,7 @@
                   "output_uri_prefix"
                 ],
                 "additionalProperties": false,
-                "description": "Accepted only with publisher `google` (`batch_not_allowed`), whose batch is not available yet."
+                "description": "Accepted only with publisher `google` (`batch_not_allowed`). Its GCS host (`storage.googleapis.com`) must also be in `allowed_hosts`."
               },
               "provider": {
                 "const": "vertex_ai"

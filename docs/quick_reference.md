@@ -292,8 +292,9 @@ the run.
 - `bedrock` needs `batch` on the model, two `s3://` folders (`bad_value` otherwise) and an IAM role, and the Bedrock
   control API (`bedrock.<region>.amazonaws.com`) and the S3 bucket of each folder in `allowed_hosts`;
 - `azure_foundry` with publisher `openai` may name its Global-Batch `deployment`;
-- a `batch` block is accepted on `vertex_ai` only with publisher `google` (not available yet) and on `azure_foundry`
-  only with publisher `openai` (`batch_not_allowed`);
+- a `batch` block is accepted on `vertex_ai` only with publisher `google` (two `gs://` folders, `bad_value` otherwise,
+  with `storage.googleapis.com` in `allowed_hosts`) and on `azure_foundry` only with publisher `openai`
+  (`batch_not_allowed`);
 - a job the run lets go of (the run stopped, a branch beside it failed) is cancelled at the provider.
 
 ## Embeddings
@@ -1208,5 +1209,4 @@ See [the HTTP service](serve.md) for the service itself.
 - A memory with `provider: vectordb` and `ref`: accepted by the check; a node that uses it fails when it runs.
 - A blackboard with `source: { url, access }`: refused (`not_supported`).
 - Audio and video read by a model.
-- A batch on `vertex_ai` with publisher `google`.
 - `provider.openai.style` and `generate.language_code`: no model or provider accepts them at present.
