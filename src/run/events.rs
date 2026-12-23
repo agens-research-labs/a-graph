@@ -81,6 +81,12 @@ fn reasoning_text(blocks: &[Value]) -> String {
     parts.join(" ")
 }
 
+/// Why `invoke_model` did not return a response: either a provider/model error or a graph quota limit.
+pub(super) enum InvokeError {
+    Model(ModelError),
+    Quota(String),
+}
+
 impl Program {
     /// Sends an event to the logger, to the verbose reporter and to the tracer.
     pub(crate) fn emit(&self, mut ev: Event) {
@@ -219,7 +225,8 @@ impl Program {
         model: &str,
         llm: &dyn Llm,
         call: &ModelInvocation,
-    ) -> Result<ModelResponse, ModelError> {
+    ) -> Result<ModelResponse, InvokeError> {
+        self.quotas.before_call().map_err(InvokeError::Quota)?;
         let mut start = self.traced(
             Event::new(LogLevel::Debug, "model.start")
                 .node(node)
@@ -238,6 +245,11 @@ impl Program {
         self.emit(start);
         let began = Instant::now();
         let (result, http) = crate::models::http_telemetry::observe(llm.invoke(call)).await;
+        if let Ok(response) = &result {
+            let u = &response.info.usage;
+            let total = u.input_tokens + u.output_tokens + u.cache_read_tokens + u.cache_write_tokens;
+            self.quotas.record_tokens(total);
+        }
         let mut event = match &result {
             Ok(response) => self.model_called(node, model, call, response),
             Err(error) => {
@@ -277,7 +289,7 @@ impl Program {
             }
         }
         self.emit(event.span(span, parent));
-        result
+        result.map_err(InvokeError::Model)
     }
 
     /// One successful call, with the text it got and the text it gave.

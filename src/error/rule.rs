@@ -65,6 +65,7 @@ rules! {
     AttemptLimit => "attempt_limit",
     ReactLimit => "react_limit",
     ToolLimit => "tool_limit",
+    QuotaExceeded => "quota_exceeded",
     UtilityFailed => "utility_failed",
     TooManyRuns => "too_many_runs",
     RunTimeout => "run_timeout",

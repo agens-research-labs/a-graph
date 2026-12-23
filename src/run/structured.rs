@@ -82,10 +82,10 @@ impl Program {
         let mut attempt = 0u32;
         loop {
             attempt += 1;
-            let mut response = self
-                .invoke_model(node, model, llm, call)
-                .await
-                .map_err(|e| fail(Rule::ModelFailed, e.to_string()).with_detail_if(e.said()))?;
+            let mut response = self.invoke_model(node, model, llm, call).await.map_err(|e| match e {
+                super::events::InvokeError::Quota(msg) => fail(Rule::QuotaExceeded, msg),
+                super::events::InvokeError::Model(e) => fail(Rule::ModelFailed, e.to_string()).with_detail_if(e.said()),
+            })?;
             usage += response.info.usage;
             time += response.info.execution_time;
             if let Some(why) = logprobs_missing(call, &response) {

@@ -199,4 +199,8 @@ pub(super) const GRAPH: Shape = Shape::Map(&[
     Field::req(NODES, Shape::List(&NODE_ITEM))
         .doc("The nodes: each a model, what it uses, where its input comes from and where its output goes."),
     Field::req(EDGES, super::edges::EDGES).doc("The order in which the nodes run: a list read in order."),
+    Field::opt(MAX_TOTAL_TOKENS, Shape::Int)
+        .doc("Optional graph-wide cap on total tokens across all model calls in one run (at least 1)."),
+    Field::opt(MAX_MODEL_CALLS, Shape::Int)
+        .doc("Optional graph-wide cap on total model invocations across all nodes in one run (at least 1)."),
 ]);

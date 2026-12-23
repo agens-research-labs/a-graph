@@ -502,6 +502,8 @@ The form with `url` and `access`:
 |---|---|---|---|
 | `nodes` | yes | list of: map (below) | The nodes: each a model, what it uses, where its input comes from and where its output goes. |
 | `edges` | yes | list of: a `step` (below) | The order in which the nodes run: a list read in order. |
+| `max_total_tokens` | no | whole number | Optional graph-wide cap on total tokens across all model calls in one run (at least 1). |
+| `max_model_calls` | no | whole number | Optional graph-wide cap on total model invocations across all nodes in one run (at least 1). |
 
 ## `graph.nodes[]`
 

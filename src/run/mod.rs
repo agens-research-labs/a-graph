@@ -23,7 +23,7 @@ use crate::blackboards::BlackboardManager;
 use crate::embeddings::EmbeddingManager;
 use crate::error::{Error, Errors, Path, Warning};
 use crate::external::External;
-use crate::graph::{self, Edges, Nodes};
+use crate::graph::{self, Edges, Nodes, Quotas};
 use crate::loader::{self, Document};
 use crate::logging::{Event, Logger, Redaction, Tracer, Verbose};
 use crate::models::ModelManager;
@@ -60,6 +60,8 @@ pub struct Program {
     sources: std::sync::Mutex<Option<std::sync::Arc<sources::Downloaded>>>,
     /// The cancels of the batch jobs the run let go of before they ended, waited for by `close`.
     cancels: batch::Cancels,
+    /// Optional run-level resource quotas (`max_total_tokens`, `max_model_calls`).
+    pub(crate) quotas: Quotas,
 }
 
 /// Builds the program from the text of a yml. The errors of the Loader come back alone: nothing
@@ -117,10 +119,11 @@ fn build_with(mut doc: Document, allowed_env: Option<&AllowedEnv>) -> Result<Pro
     let resources = Resources::build(doc.take(key::RESOURCES));
     let external = External::build(doc.take(key::EXTERNAL));
     let blackboards = BlackboardManager::build(doc.take(key::BLACKBOARDS));
-    let (nodes_value, edges_value) = split_graph(doc.take(key::GRAPH));
+    let (nodes_value, edges_value, quotas) = split_graph(doc.take(key::GRAPH));
     let nodes = Nodes::build(nodes_value);
 
     let mut errors: Vec<Error> = Vec::new();
+    let quotas = keep(quotas, &mut errors);
     let (models, embeddings, utilities, resources, external, blackboards, nodes) = (
         keep(models, &mut errors),
         keep(embeddings, &mut errors),
@@ -138,7 +141,17 @@ fn build_with(mut doc: Document, allowed_env: Option<&AllowedEnv>) -> Result<Pro
         Some(external),
         Some(blackboards),
         Some(nodes),
-    ) = (models, embeddings, utilities, resources, external, blackboards, nodes)
+        Some(quotas),
+    ) = (
+        models,
+        embeddings,
+        utilities,
+        resources,
+        external,
+        blackboards,
+        nodes,
+        quotas,
+    )
     else {
         return Err(report(&logger, errors));
     };
@@ -205,6 +218,7 @@ fn build_with(mut doc: Document, allowed_env: Option<&AllowedEnv>) -> Result<Pro
         mcp: Default::default(),
         sources: Default::default(),
         cancels: Default::default(),
+        quotas,
     })
 }
 
@@ -219,11 +233,22 @@ fn keep<T>(built: Result<T, Errors>, errors: &mut Vec<Error>) -> Option<T> {
     }
 }
 
-/// The `nodes` and the `edges` out of the `graph` block.
-fn split_graph(graph: Option<serde_norway::Value>) -> (Option<serde_norway::Value>, Option<serde_norway::Value>) {
+/// The `nodes`, `edges`, and optional resource quotas out of the `graph` block.
+fn split_graph(
+    graph: Option<serde_norway::Value>,
+) -> (
+    Option<serde_norway::Value>,
+    Option<serde_norway::Value>,
+    Result<Quotas, Errors>,
+) {
     match graph {
-        Some(serde_norway::Value::Mapping(mut g)) => (g.remove(key::NODES), g.remove(key::EDGES)),
-        _ => (None, None),
+        Some(serde_norway::Value::Mapping(mut g)) => {
+            let nodes = g.remove(key::NODES);
+            let edges = g.remove(key::EDGES);
+            let quotas = Quotas::build(g.remove(key::MAX_TOTAL_TOKENS), g.remove(key::MAX_MODEL_CALLS));
+            (nodes, edges, quotas)
+        }
+        _ => (None, None, Quotas::build(None, None)),
     }
 }
 

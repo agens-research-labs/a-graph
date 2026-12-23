@@ -54,6 +54,7 @@ rules of its content:
 | `blackboards` | `BlackboardManager` |
 | `graph.nodes` | `Nodes`: the entities and their components |
 | `graph.edges` | `Edges`: the order of the entities |
+| `graph.max_total_tokens`, `graph.max_model_calls` | `Quotas`: run-level token and call limits |
 
 A manager does not check the network or the environment itself: it declares its destinations (the hosts it will
 reach) and its secrets (the variables it will read, and where each goes). One module compares all the destinations

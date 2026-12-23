@@ -143,6 +143,8 @@ keys! {
     // graph
     NODES = "nodes",
     EDGES = "edges",
+    MAX_TOTAL_TOKENS = "max_total_tokens",
+    MAX_MODEL_CALLS = "max_model_calls",
     TEMPERATURE = "temperature",
     TOP_P = "top_p",
     MAX_TOKENS = "max_tokens",
