@@ -48,6 +48,12 @@ struct Request {
     session: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResumeRequest {
+    input: String,
+}
+
 struct App {
     config: ServiceConfig,
     runs: Arc<Runs>,
@@ -188,6 +194,7 @@ fn handler(e: Endpoint) -> MethodRouter<Arc<App>> {
         Endpoint::Start => on(method, start),
         Endpoint::State => on(method, state),
         Endpoint::Events => on(method, events),
+        Endpoint::Resume => on(method, resume),
     }
 }
 
@@ -494,6 +501,29 @@ async fn state(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> Res
     match app.runs.get(&id) {
         Some(run) => Json200(run.status()).into_response(),
         None => not_found(&id),
+    }
+}
+
+async fn resume(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, body: Bytes) -> Response {
+    let req: ResumeRequest = match serde_json::from_slice(&body) {
+        Ok(r) => r,
+        Err(e) => return bad_request(format!("the body must be JSON with `input`: {e}")),
+    };
+    let Some(run) = app.runs.get(&id) else {
+        return not_found(&id);
+    };
+    if run.resume(req.input) {
+        Json200(json!({ "status": "resumed" })).into_response()
+    } else {
+        failure(
+            StatusCode::CONFLICT,
+            &[Error::new(
+                Phase::Execution,
+                Path::root(),
+                Rule::NotSupported,
+                format!("run `{id}` is not waiting for human input"),
+            )],
+        )
     }
 }
 
