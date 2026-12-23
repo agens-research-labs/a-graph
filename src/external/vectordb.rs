@@ -142,7 +142,7 @@ impl VectordbManager {
                 });
             }
         }
-        match crate::net::client().build() {
+        match crate::net::shared_client() {
             Ok(client) => errs.finish(VectordbManager { databases, client }),
             Err(e) => {
                 errs.add(
