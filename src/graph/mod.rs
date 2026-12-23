@@ -3,7 +3,10 @@
 
 pub mod edges;
 mod interpret;
+mod mermaid;
 pub mod nodes;
+
+pub use mermaid::to_mermaid;
 
 pub(crate) use interpret::scan;
 pub use interpret::{CHUNKS, downloaded_placeholders, interpret};
