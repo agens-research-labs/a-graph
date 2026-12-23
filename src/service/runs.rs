@@ -35,6 +35,7 @@ pub(super) enum Next {
 pub(super) struct RunState {
     inner: Mutex<Inner>,
     notify: Notify,
+    cancel: watch::Sender<bool>,
 }
 
 struct Inner {
@@ -49,6 +50,7 @@ struct Inner {
 
 impl RunState {
     fn new(max_events: usize) -> Arc<Self> {
+        let (cancel, _) = watch::channel(false);
         Arc::new(RunState {
             inner: Mutex::new(Inner {
                 events: VecDeque::new(),
@@ -58,7 +60,22 @@ impl RunState {
                 finished: None,
             }),
             notify: Notify::new(),
+            cancel,
         })
+    }
+
+    pub(super) fn subscribe_cancel(&self) -> watch::Receiver<bool> {
+        self.cancel.subscribe()
+    }
+
+    /// Requests graceful cancellation of the run. Returns `true` if the run was still in progress,
+    /// `false` if it had already finished.
+    pub(super) fn cancel(&self) -> bool {
+        if self.inner.lock().unwrap().outcome.is_some() {
+            return false;
+        }
+        let _ = self.cancel.send(true);
+        true
     }
 
     fn push(&self, name: String, data: Value) {
@@ -384,9 +401,13 @@ impl Runs {
             }
         }));
         let run_timeout = self.run_timeout;
+        let cancel_rx = state.subscribe_cancel();
         tokio::spawn(async move {
             // the run is a task of its own, so that a panic in it still ends the run, as failed
-            let outcome = tokio::spawn(async move { run_within(program, &message, run_timeout, deadline).await })
+            let outcome =
+                tokio::spawn(
+                    async move { run_within(program, &message, run_timeout, deadline, Some(cancel_rx)).await },
+                )
                 .await
                 .unwrap_or_else(|e| {
                     Err(Error::new(
@@ -415,6 +436,7 @@ pub(super) async fn run_within(
     message: &str,
     timeout: Duration,
     mut deadline: watch::Receiver<Option<tokio::time::Instant>>,
+    cancel: Option<watch::Receiver<bool>>,
 ) -> Result<RunOutput, Error> {
     let program = Arc::new(program);
     // when the time is up the nodes are stopped, and the run still ends as always (its last event, its trace)
@@ -425,10 +447,21 @@ pub(super) async fn run_within(
             _ => std::future::pending().await,
         }
     };
+    let cancelled = async move {
+        match cancel {
+            Some(mut rx) => {
+                if rx.wait_for(|v| *v).await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            }
+            None => std::future::pending::<()>().await,
+        }
+    };
     let stop = async move {
         tokio::select! {
             _ = tokio::time::sleep(timeout) => Error::new(Phase::Execution, Path::root(), Rule::RunTimeout, format!("the run did not end within {} seconds (run_timeout_seconds)", timeout.as_secs())),
             _ = late => Error::new(Phase::Execution, Path::root(), Rule::ServiceStopped, "the service was stopped before the run ended"),
+            _ = cancelled => Error::new(Phase::Execution, Path::root(), Rule::ServiceStopped, "the run was cancelled"),
         }
     };
     let outcome = program.run_until(message, stop).await;
