@@ -32,14 +32,13 @@ pub async fn call_tool(tool: &Tool, arguments: &Value) -> Result<ToolOutcome, St
 }
 
 pub(crate) async fn stdio(command: &str, args: &[String], arguments: &Value) -> Result<ToolOutcome, String> {
-    let mut child = Command::new(command)
-        .args(args)
+    let mut cmd = Command::new(command);
+    cmd.args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| format!("cannot start `{command}`: {e}"))?;
+        .kill_on_drop(true);
+    let mut child = super::with_spawn_lock(|| cmd.spawn()).map_err(|e| format!("cannot start `{command}`: {e}"))?;
 
     let mut stdin = child.stdin.take().ok_or("the program has no standard input")?;
     let payload = arguments.to_string();

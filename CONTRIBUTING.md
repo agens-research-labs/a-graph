@@ -20,10 +20,7 @@ The live tests are marked `#[ignore]` because they need something outside the pr
 `pymupdf4llm`, or the keys of the real APIs: `GEMINI_API_KEY`, `CLAUDE_API_KEY`, `OPENAI_API_KEY`, `MISTRAL_API_KEY`,
 and `AWS_ACCESS_KEY_ID` with `AWS_SECRET_ACCESS_KEY` for Bedrock.
 
-The code has been built and tested on Linux and on macOS. On macOS, in a parallel run, a test that starts a
-program (`utilities`, `tools`) can fail at random with "did not answer within 5 s": the standard library creates the
-pipes of a child in two steps there, and a child started by another test in between can inherit one and hold it
-open. It does not happen on Linux, where the pipes are created closed on exec. Run the test again, alone.
+The code has been built and tested on Linux and on macOS.
 
 ## The checks
 
