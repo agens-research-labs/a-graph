@@ -73,9 +73,7 @@ impl Logger {
             reqwest::header::CONTENT_TYPE,
             reqwest::header::HeaderValue::from_static("application/x-ndjson"),
         );
-        let client = crate::net::client()
-            .timeout(delivery.timeout)
-            .build()
+        let client = crate::net::shared_client()
             .map_err(|e| fail("url", Rule::Io, format!("cannot build the HTTP client: {e}")))?;
 
         let url = url.to_string();

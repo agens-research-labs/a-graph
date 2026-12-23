@@ -92,7 +92,7 @@ impl Tracer {
             errs.add(&base.key(key::MAX_CONTENT_BYTES), Rule::BadValue, "must be at least 1");
         }
         let delivery = Delivery::default();
-        let client = match crate::net::client().timeout(delivery.timeout).build() {
+        let client = match crate::net::shared_client() {
             Ok(c) => Some(c),
             Err(e) => {
                 errs.add(&base, Rule::Io, format!("cannot build the HTTP client: {e}"));
