@@ -117,6 +117,8 @@ it cannot do is an error (`not_supported`).
 - A node that uses an `anthropic` model, or publisher `anthropic` on `vertex_ai` or `azure_foundry`, must set
   `max_tokens`.
 - `gemini`, and `vertex_ai` with publisher `google`, cannot switch reasoning off: `reasoning: off` is an error.
+- With `gemini`, and `vertex_ai` with publisher `google`, an empty message (of the history or of a correction) is left out
+  of the request, because the Interactions API refuses an empty text item.
 - With `openai`, `gemini` and `mistral` (and their publishers) an output `schema` and a produced media cannot be asked
   together: the media comes with no text to match the schema (`not_supported`).
 - Schema: an output `schema`, and the verdict of a judge or the routing output of a `react` with
