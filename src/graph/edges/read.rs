@@ -2,7 +2,7 @@
 
 use serde_norway::Value;
 
-use super::{Edges, Group, Pattern, React, Step};
+use super::{Condition, Edges, Group, Pattern, React, Step};
 use crate::build::{Errs, Obj};
 use crate::error::{Errors, Path, Rule};
 use crate::graph::nodes::{Entity, Nodes};
@@ -25,8 +25,16 @@ pub(super) fn build(list: Option<Value>, nodes: &Nodes) -> Result<Edges, Errors>
     let (mut start, mut end, mut steps) = (None, None, Vec::new());
     // whether the first and the last entry are a group or a `react`, which may stand without `start` or `end`
     let (mut first_block, mut last_block) = (false, false);
-    for (i, o) in entries.into_iter().enumerate() {
+    for (i, mut o) in entries.into_iter().enumerate() {
         let at = o.at().clone();
+        if o.has(key::NEXT) && o.has(key::WHEN) {
+            let next = o.value(key::NEXT).and_then(|v| r.node(&v, &at.key(key::NEXT)));
+            let when = o.sub(key::WHEN, &mut r.errs).and_then(|w| r.condition(w));
+            if let (Some(node), Some(when)) = (next, when) {
+                steps.push(Step::ConditionalNode { node, when });
+            }
+            continue;
+        }
         let Some((k, v)) = o.single(&mut r.errs) else { continue };
         let at_key = at.key(&k);
         match k.as_str() {
@@ -151,6 +159,21 @@ impl Reader<'_> {
             max_iterations: max_iterations?,
             structured_output: structured_output?,
             workers,
+        })
+    }
+
+    fn condition(&mut self, mut o: Obj) -> Option<Condition> {
+        let pointer = o.req::<String>(key::POINTER, &mut self.errs)?;
+        let equals = o.value(key::EQUALS).and_then(|v| serde_json::to_value(v).ok());
+        let not_equals = o.value(key::NOT_EQUALS).and_then(|v| serde_json::to_value(v).ok());
+        let gte = o.opt::<f64>(key::GTE, &mut self.errs);
+        let lte = o.opt::<f64>(key::LTE, &mut self.errs);
+        Some(Condition {
+            pointer,
+            equals,
+            not_equals,
+            gte,
+            lte,
         })
     }
 }

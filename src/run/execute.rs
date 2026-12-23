@@ -271,6 +271,27 @@ impl Program {
                         }
                         carry = Carry::of(&ran.delivery);
                     }
+                    Step::ConditionalNode { node: x, when } => {
+                        if when.matches(carry.message.as_deref()) {
+                            let ran = self.step_node(x, &carry, &user).await?;
+                            items.extend(ran.item);
+                            if ran.halted {
+                                return Ok(Stepped {
+                                    carry,
+                                    items,
+                                    halted: true,
+                                });
+                            }
+                            carry = Carry::of(&ran.delivery);
+                        } else {
+                            let name = self.nodes.id(x).unwrap_or_default();
+                            self.emit(
+                                crate::logging::Event::new(crate::logging::LogLevel::Info, "node.skipped")
+                                    .node(name)
+                                    .field("pointer", when.pointer),
+                            );
+                        }
+                    }
                     Step::Group(g) => {
                         let branch = self.clone().run_group(g, carry.clone(), user.clone()).await?;
                         items.extend(branch.items);
@@ -492,7 +513,7 @@ impl Program {
     ) -> BoxFuture<'static, Result<Branch, Error>> {
         async move {
             match step {
-                Step::Node(x) => {
+                Step::Node(x) | Step::ConditionalNode { node: x, .. } => {
                     let ran = self.step_node(x, &input, &user).await?;
                     Ok(Branch {
                         origin: self.nodes.id(x).unwrap_or_default().to_string(),
@@ -629,7 +650,7 @@ impl Program {
                     media: Vec::new(),
                 };
                 let worked = match r.workers[position].clone() {
-                    Step::Node(x) => {
+                    Step::Node(x) | Step::ConditionalNode { node: x, .. } => {
                         let ran = self.step_node(x, &handed, &user).await?;
                         Branch {
                             origin: name.clone(),

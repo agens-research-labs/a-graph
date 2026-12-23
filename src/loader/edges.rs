@@ -98,14 +98,23 @@ fn error(at: &Path, rule: Rule, msg: impl Into<String>) -> Error {
     Error::new(Phase::Validation, at.clone(), rule, msg)
 }
 
-/// A map of exactly one key: the key and its value.
+/// A map of one key (or `next` paired with an optional `when` guard): the primary key and its value.
 fn single(v: &Value) -> Option<(&str, &Value)> {
     let m = v.as_mapping()?;
-    if m.len() != 1 {
-        return None;
+    if m.len() == 1 {
+        let (k, v) = m.iter().next()?;
+        return Some((k.as_str()?, v));
     }
-    let (k, v) = m.iter().next()?;
-    Some((k.as_str()?, v))
+    if m.len() == 2 {
+        let next_key = Value::String(key::NEXT.into());
+        let when_key = Value::String(key::WHEN.into());
+        if m.contains_key(&when_key)
+            && let Some(val) = m.get(&next_key)
+        {
+            return Some((key::NEXT, val));
+        }
+    }
+    None
 }
 
 /// An entry of a list: a group, a `react`, or a plain node.

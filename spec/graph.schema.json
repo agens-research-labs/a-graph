@@ -2896,6 +2896,34 @@
             "next": {
               "type": "string",
               "description": "A node that runs after the entry before it. A node may appear more than once in the edges, and each appearance is a run of it."
+            },
+            "when": {
+              "type": "object",
+              "properties": {
+                "pointer": {
+                  "type": "string",
+                  "description": "RFC 6901 JSON Pointer evaluated against the previous step's JSON output (for example `/route` or `/confidence`)."
+                },
+                "equals": {
+                  "description": "Matches when the value at `pointer` equals this JSON value."
+                },
+                "not_equals": {
+                  "description": "Matches when the value at `pointer` does not equal this JSON value."
+                },
+                "gte": {
+                  "type": "number",
+                  "description": "Matches when the numeric value at `pointer` is greater than or equal to this number."
+                },
+                "lte": {
+                  "type": "number",
+                  "description": "Matches when the numeric value at `pointer` is less than or equal to this number."
+                }
+              },
+              "required": [
+                "pointer"
+              ],
+              "additionalProperties": false,
+              "description": "Optional deterministic guard evaluated against the previous step's JSON output. When it evaluates to false, the node is skipped and the previous carry passes through unchanged."
             }
           },
           "required": [

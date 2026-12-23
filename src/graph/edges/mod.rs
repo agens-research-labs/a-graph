@@ -23,11 +23,60 @@ pub enum Pattern {
     Batch,
 }
 
+/// A deterministic guard evaluated against the previous step's JSON output.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Condition {
+    pub pointer: String,
+    pub equals: Option<serde_json::Value>,
+    pub not_equals: Option<serde_json::Value>,
+    pub gte: Option<f64>,
+    pub lte: Option<f64>,
+}
+
+impl Condition {
+    /// Evaluates the guard against the previous step's carry message (parsed as JSON).
+    pub fn matches(&self, text: Option<&str>) -> bool {
+        let Some(raw) = text else { return false };
+        let Ok(json) = serde_json::from_str::<serde_json::Value>(raw) else {
+            return false;
+        };
+        let Some(val) = json.pointer(&self.pointer) else {
+            return false;
+        };
+        if let Some(eq) = &self.equals
+            && val != eq
+        {
+            return false;
+        }
+        if let Some(neq) = &self.not_equals
+            && val == neq
+        {
+            return false;
+        }
+        if let Some(min) = self.gte
+            && val.as_f64().is_none_or(|n| n < min)
+        {
+            return false;
+        }
+        if let Some(max) = self.lte
+            && val.as_f64().is_none_or(|n| n > max)
+        {
+            return false;
+        }
+        true
+    }
+}
+
 /// An entry of the list, or a branch of a `fan`.
 #[derive(Debug, Clone)]
 pub enum Step {
     /// `next: X`
     Node(Entity),
+    /// `next: X` with a `when` guard.
+    ConditionalNode {
+        node: Entity,
+        when: Condition,
+    },
     Group(Group),
     React(React),
 }
@@ -61,7 +110,7 @@ impl React {
             .map(|w| {
                 nodes
                     .id(match w {
-                        Step::Node(x) => *x,
+                        Step::Node(x) | Step::ConditionalNode { node: x, .. } => *x,
                         Step::Group(g) => g.r#in,
                         Step::React(r) => r.controller,
                     })
@@ -118,5 +167,37 @@ impl Edges {
 
     pub fn steps(&self) -> &[Step] {
         &self.steps
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn condition_matches_operators() {
+        let eq = Condition {
+            pointer: "/route".into(),
+            equals: Some(json!("escalate")),
+            not_equals: None,
+            gte: None,
+            lte: None,
+        };
+        assert!(eq.matches(Some(r#"{"route":"escalate","score":0.9}"#)));
+        assert!(!eq.matches(Some(r#"{"route":"close","score":0.9}"#)));
+        assert!(!eq.matches(Some("not json")));
+        assert!(!eq.matches(None));
+
+        let range = Condition {
+            pointer: "/score".into(),
+            equals: None,
+            not_equals: Some(json!(0.0)),
+            gte: Some(0.5),
+            lte: Some(1.0),
+        };
+        assert!(range.matches(Some(r#"{"score":0.75}"#)));
+        assert!(!range.matches(Some(r#"{"score":0.2}"#)));
+        assert!(!range.matches(Some(r#"{"score":1.5}"#)));
     }
 }

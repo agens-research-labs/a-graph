@@ -343,6 +343,12 @@ fn previous_nodes(edges: &Edges) -> HashMap<Entity, Vec<Entity>> {
                 map.entry(*x).or_default().extend(from);
                 vec![*x]
             }
+            Step::ConditionalNode { node: x, .. } => {
+                map.entry(*x).or_default().extend(from.iter().copied());
+                let mut exits = from;
+                exits.push(*x);
+                exits
+            }
             Step::Group(g) => {
                 map.entry(g.r#in).or_default().extend(from);
                 let mut exits = Vec::new();
@@ -677,7 +683,7 @@ fn batch_nodes(nodes: &Nodes, edges: &Edges, errs: &mut Vec<Error>) -> HashSet<E
 fn collect<'a>(steps: &'a [Step], out: &mut Vec<&'a Group>) {
     for step in steps {
         match step {
-            Step::Node(_) => {}
+            Step::Node(_) | Step::ConditionalNode { .. } => {}
             Step::Group(g) => {
                 out.push(g);
                 collect(&g.fan, out);
@@ -690,7 +696,7 @@ fn collect<'a>(steps: &'a [Step], out: &mut Vec<&'a Group>) {
 /// Every node of a step, nested ones included.
 fn inside(step: &Step, out: &mut Vec<Entity>) {
     match step {
-        Step::Node(x) => out.push(*x),
+        Step::Node(x) | Step::ConditionalNode { node: x, .. } => out.push(*x),
         Step::Group(g) => {
             out.push(g.r#in);
             g.fan.iter().for_each(|s| inside(s, out));
@@ -709,7 +715,7 @@ fn controllers(nodes: &Nodes, edges: &Edges) -> HashMap<Entity, Option<serde_jso
     fn walk(steps: &[Step], nodes: &Nodes, out: &mut HashMap<Entity, Option<serde_json::Value>>) {
         for step in steps {
             match step {
-                Step::Node(_) => {}
+                Step::Node(_) | Step::ConditionalNode { .. } => {}
                 Step::Group(g) => walk(&g.fan, nodes, out),
                 Step::React(r) => {
                     let api = r.structured_output == StructuredOutput::Api;

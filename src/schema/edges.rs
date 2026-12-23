@@ -44,6 +44,14 @@ const REACT_BODY: Shape = Shape::Lazy {
 
 const NEXT_DOC: &str = "A node that runs after the entry before it. A node may appear more than once in the edges, and each appearance is a run of it.";
 
+const CONDITION: Shape = Shape::Map(&[
+    Field::req(POINTER, Shape::Text).doc("RFC 6901 JSON Pointer evaluated against the previous step's JSON output (for example `/route` or `/confidence`)."),
+    Field::opt(EQUALS, Shape::Any).doc("Matches when the value at `pointer` equals this JSON value."),
+    Field::opt(NOT_EQUALS, Shape::Any).doc("Matches when the value at `pointer` does not equal this JSON value."),
+    Field::opt(GTE, Shape::Number).doc("Matches when the numeric value at `pointer` is greater than or equal to this number."),
+    Field::opt(LTE, Shape::Number).doc("Matches when the numeric value at `pointer` is less than or equal to this number."),
+]);
+
 const LINEAR_GROUP: Field =
     Field::req(LINEAR, GROUP).doc("A group whose branches run one after the other. `limit` is not allowed.");
 const PARALLEL_GROUP: Field = Field::req(PARALLEL, GROUP).doc(
@@ -91,7 +99,10 @@ const WORKER_ENTRY: Shape = Shape::Lazy {
 /// One entry of the list.
 static STEP_SHAPE: Shape = Shape::Either(&[
     Shape::Map(&[Field::req(START, NODE_REF).doc("The first node: the first entry, and the only `start` (`edge_start`). A graph of one node is its `start` alone. A graph whose first entry is a group or a `react` may leave it out: that entry then takes the message of the user.")]),
-    Shape::Map(&[Field::req(NEXT, NODE_REF).doc(NEXT_DOC)]),
+    Shape::Map(&[
+        Field::req(NEXT, NODE_REF).doc(NEXT_DOC),
+        Field::opt(WHEN, CONDITION).doc("Optional deterministic guard evaluated against the previous step's JSON output. When it evaluates to false, the node is skipped and the previous carry passes through unchanged."),
+    ]),
     Shape::Map(&[Field::req(END, NODE_REF).doc("The last node: the last entry, and the only `end` (`edge_end`). Every graph needs it, except one of a single node and one whose last entry is a group or a `react`: there the result is what the nodes send to the final output.")]),
     Shape::Map(&[LINEAR_GROUP]),
     Shape::Map(&[PARALLEL_GROUP]),

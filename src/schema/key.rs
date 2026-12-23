@@ -181,6 +181,12 @@ keys! {
     // edges
     START = "start",
     NEXT = "next",
+    WHEN = "when",
+    POINTER = "pointer",
+    EQUALS = "equals",
+    NOT_EQUALS = "not_equals",
+    GTE = "gte",
+    LTE = "lte",
     END = "end",
     LINEAR = "linear",
     PARALLEL = "parallel",

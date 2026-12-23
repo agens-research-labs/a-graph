@@ -765,18 +765,64 @@ The form with `url` and `access`:
 
 One entry of `graph.edges`.
 
-A map with exactly one of these keys.
+The form with `start`:
 
-| Key | Value | Description |
-|---|---|---|
-| `start` | the id of a node | The first node: the first entry, and the only `start` (`edge_start`). A graph of one node is its `start` alone. A graph whose first entry is a group or a `react` may leave it out: that entry then takes the message of the user. |
-| `next` | the id of a node | A node that runs after the entry before it. A node may appear more than once in the edges, and each appearance is a run of it. |
-| `end` | the id of a node | The last node: the last entry, and the only `end` (`edge_end`). Every graph needs it, except one of a single node and one whose last entry is a group or a `react`: there the result is what the nodes send to the final output. |
-| `linear` | a `group` (below) | A group whose branches run one after the other. `limit` is not allowed. |
-| `parallel` | a `group` (below) | A group whose branches run all together, each as a task of its own; with `limit`, at most that many at a time. The first branch that fails ends the run. |
-| `concurrent` | a `group` (below) | A group whose branches run all together, at most `limit` at a time; `limit` is mandatory. The first branch that fails ends the run. |
-| `batch` | a `group` (below) | A group whose branches are sent to the provider as one batch job or, with `limit`, as jobs of at most that many requests each, sent one after the other. The branches are plain nodes, all with the same model, without tools, MCP servers or skills. |
-| `react` | a `react` (below) | A controller that decides at run time which worker to call. A `react` cannot be a worker of another `react`, nor stand in a group among its workers. |
+| Key | Required | Value | Description |
+|---|---|---|---|
+| `start` | yes | the id of a node | The first node: the first entry, and the only `start` (`edge_start`). A graph of one node is its `start` alone. A graph whose first entry is a group or a `react` may leave it out: that entry then takes the message of the user. |
+
+The form with `next` and `when`:
+
+| Key | Required | Value | Description |
+|---|---|---|---|
+| `next` | yes | the id of a node | A node that runs after the entry before it. A node may appear more than once in the edges, and each appearance is a run of it. |
+| `when` | no | map (below) | Optional deterministic guard evaluated against the previous step's JSON output. When it evaluates to false, the node is skipped and the previous carry passes through unchanged. |
+
+The form with `end`:
+
+| Key | Required | Value | Description |
+|---|---|---|---|
+| `end` | yes | the id of a node | The last node: the last entry, and the only `end` (`edge_end`). Every graph needs it, except one of a single node and one whose last entry is a group or a `react`: there the result is what the nodes send to the final output. |
+
+The form with `linear`:
+
+| Key | Required | Value | Description |
+|---|---|---|---|
+| `linear` | yes | a `group` (below) | A group whose branches run one after the other. `limit` is not allowed. |
+
+The form with `parallel`:
+
+| Key | Required | Value | Description |
+|---|---|---|---|
+| `parallel` | yes | a `group` (below) | A group whose branches run all together, each as a task of its own; with `limit`, at most that many at a time. The first branch that fails ends the run. |
+
+The form with `concurrent`:
+
+| Key | Required | Value | Description |
+|---|---|---|---|
+| `concurrent` | yes | a `group` (below) | A group whose branches run all together, at most `limit` at a time; `limit` is mandatory. The first branch that fails ends the run. |
+
+The form with `batch`:
+
+| Key | Required | Value | Description |
+|---|---|---|---|
+| `batch` | yes | a `group` (below) | A group whose branches are sent to the provider as one batch job or, with `limit`, as jobs of at most that many requests each, sent one after the other. The branches are plain nodes, all with the same model, without tools, MCP servers or skills. |
+
+The form with `react`:
+
+| Key | Required | Value | Description |
+|---|---|---|---|
+| `react` | yes | a `react` (below) | A controller that decides at run time which worker to call. A `react` cannot be a worker of another `react`, nor stand in a group among its workers. |
+
+## `step.when`
+
+| Key | Required | Value | Description |
+|---|---|---|---|
+| `pointer` | yes | text | RFC 6901 JSON Pointer evaluated against the previous step's JSON output (for example `/route` or `/confidence`). |
+| `equals` | no | any value | Matches when the value at `pointer` equals this JSON value. |
+| `not_equals` | no | any value | Matches when the value at `pointer` does not equal this JSON value. |
+| `gte` | no | number | Matches when the numeric value at `pointer` is greater than or equal to this number. |
+| `lte` | no | number | Matches when the numeric value at `pointer` is less than or equal to this number. |
 
 ## `group`
 
