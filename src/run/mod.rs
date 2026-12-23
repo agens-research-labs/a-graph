@@ -60,6 +60,58 @@ pub struct Program {
     sources: std::sync::Mutex<Option<std::sync::Arc<sources::Downloaded>>>,
     /// The cancels of the batch jobs the run let go of before they ended, waited for by `close`.
     cancels: batch::Cancels,
+    /// Optional run-level resource quotas (`max_total_tokens`, `max_model_calls`).
+    pub(crate) quotas: Quotas,
+}
+
+/// Atomic counters enforcing optional graph-level `max_total_tokens` and `max_model_calls`.
+pub(crate) struct Quotas {
+    max_total_tokens: Option<u64>,
+    max_model_calls: Option<u64>,
+    used_tokens: std::sync::atomic::AtomicU64,
+    used_calls: std::sync::atomic::AtomicU64,
+}
+
+impl Quotas {
+    pub(crate) fn new(max_total_tokens: Option<u64>, max_model_calls: Option<u64>) -> Self {
+        Self {
+            max_total_tokens,
+            max_model_calls,
+            used_tokens: std::sync::atomic::AtomicU64::new(0),
+            used_calls: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    pub(crate) fn reset(&self) {
+        self.used_tokens.store(0, std::sync::atomic::Ordering::Relaxed);
+        self.used_calls.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn before_call(&self) -> Result<(), String> {
+        if let Some(limit) = self.max_model_calls {
+            let n = self.used_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            if n > limit {
+                return Err(format!("graph quota exceeded: max_model_calls ({limit})"));
+            }
+        }
+        if let Some(limit) = self.max_total_tokens {
+            let used = self.used_tokens.load(std::sync::atomic::Ordering::SeqCst);
+            if used >= limit {
+                return Err(format!("graph quota exceeded: max_total_tokens ({limit})"));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn record_tokens(&self, tokens: u64) -> Result<(), String> {
+        let total = self.used_tokens.fetch_add(tokens, std::sync::atomic::Ordering::SeqCst) + tokens;
+        if let Some(limit) = self.max_total_tokens
+            && total > limit
+        {
+            return Err(format!("graph quota exceeded: max_total_tokens ({total} > {limit})"));
+        }
+        Ok(())
+    }
 }
 
 /// Builds the program from the text of a yml. The errors of the Loader come back alone: nothing
@@ -117,10 +169,11 @@ fn build_with(mut doc: Document, allowed_env: Option<&AllowedEnv>) -> Result<Pro
     let resources = Resources::build(doc.take(key::RESOURCES));
     let external = External::build(doc.take(key::EXTERNAL));
     let blackboards = BlackboardManager::build(doc.take(key::BLACKBOARDS));
-    let (nodes_value, edges_value) = split_graph(doc.take(key::GRAPH));
+    let (nodes_value, edges_value, quotas) = split_graph(doc.take(key::GRAPH));
     let nodes = Nodes::build(nodes_value);
 
     let mut errors: Vec<Error> = Vec::new();
+    let quotas = keep(quotas, &mut errors);
     let (models, embeddings, utilities, resources, external, blackboards, nodes) = (
         keep(models, &mut errors),
         keep(embeddings, &mut errors),
@@ -138,7 +191,17 @@ fn build_with(mut doc: Document, allowed_env: Option<&AllowedEnv>) -> Result<Pro
         Some(external),
         Some(blackboards),
         Some(nodes),
-    ) = (models, embeddings, utilities, resources, external, blackboards, nodes)
+        Some(quotas),
+    ) = (
+        models,
+        embeddings,
+        utilities,
+        resources,
+        external,
+        blackboards,
+        nodes,
+        quotas,
+    )
     else {
         return Err(report(&logger, errors));
     };
@@ -205,6 +268,7 @@ fn build_with(mut doc: Document, allowed_env: Option<&AllowedEnv>) -> Result<Pro
         mcp: Default::default(),
         sources: Default::default(),
         cancels: Default::default(),
+        quotas,
     })
 }
 
@@ -219,11 +283,44 @@ fn keep<T>(built: Result<T, Errors>, errors: &mut Vec<Error>) -> Option<T> {
     }
 }
 
-/// The `nodes` and the `edges` out of the `graph` block.
-fn split_graph(graph: Option<serde_norway::Value>) -> (Option<serde_norway::Value>, Option<serde_norway::Value>) {
+/// The `nodes`, `edges`, and optional resource quotas out of the `graph` block.
+fn split_graph(
+    graph: Option<serde_norway::Value>,
+) -> (
+    Option<serde_norway::Value>,
+    Option<serde_norway::Value>,
+    Result<Quotas, Errors>,
+) {
     match graph {
-        Some(serde_norway::Value::Mapping(mut g)) => (g.remove(key::NODES), g.remove(key::EDGES)),
-        _ => (None, None),
+        Some(serde_norway::Value::Mapping(mut g)) => {
+            let nodes = g.remove(key::NODES);
+            let edges = g.remove(key::EDGES);
+            let mut errs = Vec::new();
+            let read_pos = |val: Option<serde_norway::Value>, field: &str, errs: &mut Vec<Error>| -> Option<u64> {
+                let v = val?;
+                match v.as_i64() {
+                    Some(n) if n >= 1 => Some(n as u64),
+                    _ => {
+                        errs.push(Error::new(
+                            crate::error::Phase::Interpretation,
+                            Path::root().key(key::GRAPH).key(field),
+                            crate::error::Rule::BadValue,
+                            "at least 1",
+                        ));
+                        None
+                    }
+                }
+            };
+            let max_tokens = read_pos(g.remove(key::MAX_TOTAL_TOKENS), key::MAX_TOTAL_TOKENS, &mut errs);
+            let max_calls = read_pos(g.remove(key::MAX_MODEL_CALLS), key::MAX_MODEL_CALLS, &mut errs);
+            let quotas = if errs.is_empty() {
+                Ok(Quotas::new(max_tokens, max_calls))
+            } else {
+                Err(Errors(errs))
+            };
+            (nodes, edges, quotas)
+        }
+        _ => (None, None, Ok(Quotas::new(None, None))),
     }
 }
 

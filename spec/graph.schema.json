@@ -2667,6 +2667,14 @@
             "$ref": "#/$defs/step"
           },
           "description": "The order in which the nodes run: a list read in order."
+        },
+        "max_total_tokens": {
+          "type": "integer",
+          "description": "Optional graph-wide cap on total tokens across all model calls in one run (at least 1)."
+        },
+        "max_model_calls": {
+          "type": "integer",
+          "description": "Optional graph-wide cap on total model invocations across all nodes in one run (at least 1)."
         }
       },
       "required": [

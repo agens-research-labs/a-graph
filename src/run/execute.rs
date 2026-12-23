@@ -118,6 +118,7 @@ impl Program {
         user_message: &str,
         stop: impl Future<Output = Error>,
     ) -> Result<RunOutput, Error> {
+        self.quotas.reset();
         self.run_started();
         let started = std::time::Instant::now();
         // the urls are downloaded and the MCP servers connected before the first node; both are let go of after the
