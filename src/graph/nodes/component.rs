@@ -16,6 +16,10 @@ pub struct Model {
     /// The only budget control: it lives on the node, not on the model.
     pub max_tokens: Option<u32>,
     pub reasoning: Option<Reasoning>,
+    /// Number of retries on transient provider/network errors (default 0).
+    pub retries: u32,
+    /// Ordered fallback model ids tried after transient failures exhaust retries.
+    pub fallback: Vec<String>,
 }
 
 /// `query: user_message`, or a fixed query written in the yml.

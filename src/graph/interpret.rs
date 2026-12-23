@@ -166,7 +166,13 @@ fn input_kinds(nodes: &Nodes, e: Entity, resources: &Resources) -> Vec<MediaKind
 /// What the model can do with what the node asks (`Llm::check`, no network): the model knows its
 /// own limits, such as a mandatory `max_tokens` or the family of the media provider fields.
 fn check_model(at: &Path, m: &NodeModel, asked: Asked, models: &ModelManager, errs: &mut Vec<Error>) {
-    let Some(llm) = models.get(&m.id) else { return };
+    if asked.batch && (m.retries > 0 || !m.fallback.is_empty()) {
+        errs.push(err(
+            at.clone(),
+            Rule::NotSupported,
+            "`retries` and `fallback` are not supported on nodes inside a `batch` group",
+        ));
+    }
     let req = ModelRequirements {
         temperature: m.temperature,
         top_p: m.top_p,
@@ -179,8 +185,17 @@ fn check_model(at: &Path, m: &NodeModel, asked: Asked, models: &ModelManager, er
         uses_tools: asked.uses_tools,
         batch: asked.batch,
     };
-    if let Err(e) = Llm::check(llm, &req) {
+    if let Some(llm) = models.get(&m.id)
+        && let Err(e) = Llm::check(llm, &req)
+    {
         errs.push(err(at.clone(), Rule::NotSupported, e.to_string()));
+    }
+    for (i, fb_id) in m.fallback.iter().enumerate() {
+        if let Some(fb_llm) = models.get(fb_id)
+            && let Err(e) = Llm::check(fb_llm, &req)
+        {
+            errs.push(err(at.key(key::FALLBACK).idx(i), Rule::NotSupported, e.to_string()));
+        }
     }
 }
 

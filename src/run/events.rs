@@ -32,6 +32,8 @@ pub(crate) struct Spans {
     trace_id: std::sync::Mutex<Option<String>>,
     run: std::sync::atomic::AtomicU64,
     nodes: std::sync::Mutex<std::collections::HashMap<String, u64>>,
+    /// The model id that last answered for each running node (tracks fallback model in `node.end`).
+    last_model: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// The trace the next run goes in, chosen before it starts (`join_trace`); taken by that run only.
     joined: std::sync::Mutex<Option<Joined>>,
     /// Whether the trace of the run in progress is thrown away instead of sent: its caller does not record it.
@@ -191,8 +193,14 @@ impl Program {
     }
 
     pub(super) fn node_finished(&self, node: Entity, response: &ModelResponse, verdict: Option<&str>) {
-        let model = self.nodes.model().get(node).map(|m| m.id.clone()).unwrap_or_default();
         let name = self.nodes.id(node).unwrap_or_default();
+        let model = self
+            .spans
+            .last_model
+            .lock()
+            .unwrap()
+            .remove(name)
+            .unwrap_or_else(|| self.nodes.model().get(node).map(|m| m.id.clone()).unwrap_or_default());
         let id = self.spans.nodes.lock().unwrap().remove(name).unwrap_or(0);
         let mut ev = Event::new(LogLevel::Info, "node.end")
             .span(id, 0)
@@ -212,8 +220,74 @@ impl Program {
         self.emit(ev);
     }
 
-    /// Trace a provider-independent invocation, including failure and cancellation (an open span at flush).
+    /// Trace a provider-independent invocation, applying the node's retry and fallback policy on transient errors.
     pub(super) async fn invoke_model(
+        &self,
+        node: &str,
+        model: &str,
+        llm: &dyn Llm,
+        call: &ModelInvocation,
+    ) -> Result<ModelResponse, ModelError> {
+        let policy = self
+            .nodes
+            .entity(node)
+            .and_then(|e| self.nodes.model().get(e))
+            .filter(|m| m.id == model);
+        let retries = policy.map_or(0, |m| m.retries);
+        let mut candidates: Vec<(&str, &dyn Llm)> = vec![(model, llm)];
+        if let Some(m) = policy {
+            for fb_id in &m.fallback {
+                if let Some(fb_llm) = self.models.get(fb_id) {
+                    candidates.push((fb_id.as_str(), fb_llm));
+                }
+            }
+        }
+
+        let mut last_err = None;
+        for (idx, (cand_id, cand_llm)) in candidates.iter().enumerate() {
+            for attempt in 0..=retries {
+                match self.invoke_model_once(node, cand_id, *cand_llm, call).await {
+                    Ok(response) => {
+                        self.spans
+                            .last_model
+                            .lock()
+                            .unwrap()
+                            .insert(node.to_string(), (*cand_id).to_string());
+                        return Ok(response);
+                    }
+                    Err(err) => {
+                        let transient = is_transient(&err);
+                        if transient && attempt < retries {
+                            let delay_ms = retry_delay_ms(attempt);
+                            self.emit(
+                                Event::new(LogLevel::Warn, "model.retry")
+                                    .node(node)
+                                    .field("model", *cand_id)
+                                    .field("attempt", attempt + 1)
+                                    .field("delay_ms", delay_ms),
+                            );
+                            tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                            continue;
+                        }
+                        if transient && idx + 1 < candidates.len() {
+                            self.emit(
+                                Event::new(LogLevel::Warn, "model.fallback")
+                                    .node(node)
+                                    .field("from", *cand_id)
+                                    .field("to", candidates[idx + 1].0),
+                            );
+                            last_err = Some(err);
+                            break;
+                        }
+                        return Err(err);
+                    }
+                }
+            }
+        }
+        Err(last_err.expect("at least one model candidate is always attempted"))
+    }
+
+    async fn invoke_model_once(
         &self,
         node: &str,
         model: &str,
@@ -333,5 +407,66 @@ impl Program {
                 .field("duration", started.elapsed().as_secs_f64())
                 .span(span, 0),
         );
+    }
+}
+
+/// Whether a model failure is transient (network error, HTTP 429, or 5xx) and eligible for retry/fallback.
+pub(crate) fn is_transient(err: &ModelError) -> bool {
+    match err {
+        ModelError::Network { .. } => true,
+        ModelError::Provider { status: Some(s), .. } => *s == 429 || (500..600).contains(s),
+        _ => false,
+    }
+}
+
+/// Exponential backoff delay in milliseconds for retry attempt `attempt` (0-indexed).
+fn retry_delay_ms(attempt: u32) -> u64 {
+    200u64.saturating_mul(1u64 << attempt.min(6))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transient_error_classification() {
+        assert!(is_transient(&ModelError::Network {
+            model: "gpt".into(),
+            provider: "openai".into(),
+            source: Box::new(std::io::Error::new(std::io::ErrorKind::TimedOut, "timeout")),
+        }));
+        assert!(is_transient(&ModelError::Provider {
+            model: "gpt".into(),
+            provider: "openai".into(),
+            status: Some(429),
+            code: None,
+            message: "rate limited".into(),
+            said: None,
+        }));
+        assert!(is_transient(&ModelError::Provider {
+            model: "claude".into(),
+            provider: "anthropic".into(),
+            status: Some(503),
+            code: None,
+            message: "overloaded".into(),
+            said: None,
+        }));
+        assert!(!is_transient(&ModelError::Provider {
+            model: "gpt".into(),
+            provider: "openai".into(),
+            status: Some(400),
+            code: None,
+            message: "bad request".into(),
+            said: None,
+        }));
+        assert!(!is_transient(&ModelError::Credentials {
+            model: "gpt".into(),
+            provider: "openai".into(),
+            detail: "missing key".into(),
+            said: None,
+        }));
+        assert_eq!(retry_delay_ms(0), 200);
+        assert_eq!(retry_delay_ms(1), 400);
+        assert_eq!(retry_delay_ms(2), 800);
     }
 }
