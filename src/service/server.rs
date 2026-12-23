@@ -520,7 +520,7 @@ async fn resume(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, body:
             &[Error::new(
                 Phase::Execution,
                 Path::root(),
-                Rule::NotSupported,
+                Rule::RunNotWaiting,
                 format!("run `{id}` is not waiting for human input"),
             )],
         )
