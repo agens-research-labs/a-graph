@@ -10,6 +10,7 @@ mod memory;
 mod node;
 mod output;
 mod sources;
+pub mod stability;
 mod structured;
 mod tools;
 mod utility;

@@ -46,6 +46,9 @@ struct Cli {
     /// Write only `node: text` for each result, instead of the JSON document.
     #[arg(long = "chat_mode")]
     chat_mode: bool,
+    /// Run the graph N times (>= 2) and print a JSON stability / context containment report.
+    #[arg(long, value_name = "N", conflicts_with_all = ["check", "serve", "chat_mode", "print_schema", "print_docs", "print_service_schema", "print_service_docs", "print_service_api"])]
+    repeat: Option<usize>,
     /// Print the JSON Schema of the graph file (`spec/graph.schema.json`).
     #[arg(long, conflicts_with_all = ["file", "message", "check", "serve", "chat_mode", "print_docs"])]
     print_schema: bool,
@@ -142,6 +145,28 @@ async fn start(cli: Cli) -> ExitCode {
             text.trim_end_matches(['\n', '\r']).to_string()
         }
     };
+
+    if let Some(n) = cli.repeat {
+        if n < 2 {
+            eprintln!("a-graph: --repeat must be at least 2");
+            return ExitCode::from(USAGE);
+        }
+        let program = Arc::new(program);
+        let mut runs = Vec::with_capacity(n);
+        for _ in 0..n {
+            match program.run_until(&message, interrupted()).await {
+                Ok(output) => runs.push(output),
+                Err(e) => {
+                    a_graph::run::close(program).await;
+                    eprintln!("{e}");
+                    return ExitCode::from(FAILED);
+                }
+            }
+        }
+        a_graph::run::close(program).await;
+        println!("{}", a_graph::run::stability::stability_report_json(&runs));
+        return ExitCode::SUCCESS;
+    }
 
     let program = Arc::new(program);
     let outcome = program.run_until(&message, interrupted()).await;
