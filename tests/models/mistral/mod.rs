@@ -33,6 +33,7 @@ fn client(base: &str) -> Mistral {
 fn call(user: &str) -> ModelInvocation {
     ModelInvocation {
         system: String::new(),
+        cache_system: false,
         history: vec![],
         user: user.into(),
         media: vec![],

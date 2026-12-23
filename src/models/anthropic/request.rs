@@ -39,7 +39,18 @@ impl Anthropic {
         body.insert("model".into(), json!(self.model));
         body.insert("max_tokens".into(), json!(max_tokens));
         if !call.system.is_empty() {
-            body.insert("system".into(), json!(call.system));
+            if call.cache_system {
+                body.insert(
+                    "system".into(),
+                    json!([{
+                        "type": "text",
+                        "text": call.system,
+                        "cache_control": { "type": "ephemeral" }
+                    }]),
+                );
+            } else {
+                body.insert("system".into(), json!(call.system));
+            }
         }
         body.insert("messages".into(), Value::Array(self.messages(call)?));
         if !call.tools.is_empty() {

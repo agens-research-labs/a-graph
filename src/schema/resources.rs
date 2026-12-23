@@ -26,6 +26,9 @@ const PROMPT: Shape = Shape::Map(&[
     Field::opt(SOURCE, SOURCE_BODY).doc(
         "Where the prompt is read from: exactly one of `path`, a `.yml` file with the same `content: { system, user }` (not Markdown, which could not be split into the two texts), read when the file is checked, and `url`, which answers the same text and is read when the run starts. The text of a `url` may have no YAML alias, no tag and at most 100000 YAML events.",
     ),
+    Field::opt(CACHE, Shape::Bool).doc(
+        "`true`: marks the system prompt as cacheable for providers that support explicit prompt caching (e.g. Anthropic `cache_control: ephemeral` and Bedrock `cachePoint`). The default is `false`.",
+    ),
 ]);
 
 const TRANSPORT_WORDS: Shape = Shape::Words(&["stdio", "http"]);
