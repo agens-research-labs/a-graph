@@ -23,7 +23,7 @@ use crate::blackboards::BlackboardManager;
 use crate::embeddings::EmbeddingManager;
 use crate::error::{Error, Errors, Path, Warning};
 use crate::external::External;
-use crate::graph::{self, Edges, Nodes};
+use crate::graph::{self, Edges, Nodes, Quotas};
 use crate::loader::{self, Document};
 use crate::logging::{Event, Logger, Redaction, Tracer, Verbose};
 use crate::models::ModelManager;
@@ -62,56 +62,6 @@ pub struct Program {
     cancels: batch::Cancels,
     /// Optional run-level resource quotas (`max_total_tokens`, `max_model_calls`).
     pub(crate) quotas: Quotas,
-}
-
-/// Atomic counters enforcing optional graph-level `max_total_tokens` and `max_model_calls`.
-pub(crate) struct Quotas {
-    max_total_tokens: Option<u64>,
-    max_model_calls: Option<u64>,
-    used_tokens: std::sync::atomic::AtomicU64,
-    used_calls: std::sync::atomic::AtomicU64,
-}
-
-impl Quotas {
-    pub(crate) fn new(max_total_tokens: Option<u64>, max_model_calls: Option<u64>) -> Self {
-        Self {
-            max_total_tokens,
-            max_model_calls,
-            used_tokens: std::sync::atomic::AtomicU64::new(0),
-            used_calls: std::sync::atomic::AtomicU64::new(0),
-        }
-    }
-
-    pub(crate) fn reset(&self) {
-        self.used_tokens.store(0, std::sync::atomic::Ordering::Relaxed);
-        self.used_calls.store(0, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    pub(crate) fn before_call(&self) -> Result<(), String> {
-        if let Some(limit) = self.max_model_calls {
-            let n = self.used_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-            if n > limit {
-                return Err(format!("graph quota exceeded: max_model_calls ({limit})"));
-            }
-        }
-        if let Some(limit) = self.max_total_tokens {
-            let used = self.used_tokens.load(std::sync::atomic::Ordering::SeqCst);
-            if used >= limit {
-                return Err(format!("graph quota exceeded: max_total_tokens ({limit})"));
-            }
-        }
-        Ok(())
-    }
-
-    pub(crate) fn record_tokens(&self, tokens: u64) -> Result<(), String> {
-        let total = self.used_tokens.fetch_add(tokens, std::sync::atomic::Ordering::SeqCst) + tokens;
-        if let Some(limit) = self.max_total_tokens
-            && total > limit
-        {
-            return Err(format!("graph quota exceeded: max_total_tokens ({total} > {limit})"));
-        }
-        Ok(())
-    }
 }
 
 /// Builds the program from the text of a yml. The errors of the Loader come back alone: nothing
@@ -295,32 +245,10 @@ fn split_graph(
         Some(serde_norway::Value::Mapping(mut g)) => {
             let nodes = g.remove(key::NODES);
             let edges = g.remove(key::EDGES);
-            let mut errs = Vec::new();
-            let read_pos = |val: Option<serde_norway::Value>, field: &str, errs: &mut Vec<Error>| -> Option<u64> {
-                let v = val?;
-                match v.as_i64() {
-                    Some(n) if n >= 1 => Some(n as u64),
-                    _ => {
-                        errs.push(Error::new(
-                            crate::error::Phase::Interpretation,
-                            Path::root().key(key::GRAPH).key(field),
-                            crate::error::Rule::BadValue,
-                            "at least 1",
-                        ));
-                        None
-                    }
-                }
-            };
-            let max_tokens = read_pos(g.remove(key::MAX_TOTAL_TOKENS), key::MAX_TOTAL_TOKENS, &mut errs);
-            let max_calls = read_pos(g.remove(key::MAX_MODEL_CALLS), key::MAX_MODEL_CALLS, &mut errs);
-            let quotas = if errs.is_empty() {
-                Ok(Quotas::new(max_tokens, max_calls))
-            } else {
-                Err(Errors(errs))
-            };
+            let quotas = Quotas::build(g.remove(key::MAX_TOTAL_TOKENS), g.remove(key::MAX_MODEL_CALLS));
             (nodes, edges, quotas)
         }
-        _ => (None, None, Ok(Quotas::new(None, None))),
+        _ => (None, None, Quotas::build(None, None)),
     }
 }
 

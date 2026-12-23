@@ -398,6 +398,9 @@ impl Program {
         let mut answers: Vec<Option<crate::models::ModelResponse>> = (0..nodes.len()).map(|_| None).collect();
         let positions: Vec<usize> = (0..nodes.len()).collect();
         for chunk in positions.chunks(size) {
+            self.quotas
+                .before_batch_calls(chunk.len() as u64)
+                .map_err(|msg| fail(Rule::QuotaExceeded, msg))?;
             let requests = chunk
                 .iter()
                 .map(|&i| BatchRequest {
@@ -427,6 +430,9 @@ impl Program {
                 let response = r
                     .result
                     .map_err(|e| node_error(i, e.to_string()).with_detail_if(e.said()))?;
+                let u = &response.info.usage;
+                self.quotas
+                    .record_tokens(u.input_tokens + u.output_tokens + u.cache_read_tokens + u.cache_write_tokens);
                 if let Some(why) = logprobs_missing(&prepared[i].call, &response) {
                     return Err(node_error(i, why));
                 }

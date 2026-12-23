@@ -101,3 +101,6 @@ mod start_first_end_last;
 
 #[path = "structured_packed/structured_packed.rs"]
 mod structured_packed;
+
+#[path = "quotas/quotas.rs"]
+mod quotas;

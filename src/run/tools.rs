@@ -184,7 +184,12 @@ impl Program {
                     &call,
                 )
                 .await
-                .map_err(|e| fail(Rule::ModelFailed, e.to_string()).with_detail_if(e.said()))?;
+                .map_err(|e| match e {
+                    super::events::InvokeError::Quota(msg) => fail(Rule::QuotaExceeded, msg),
+                    super::events::InvokeError::Model(e) => {
+                        fail(Rule::ModelFailed, e.to_string()).with_detail_if(e.said())
+                    }
+                })?;
             usage += response.info.usage;
             time += response.info.execution_time;
             if let Some(why) = logprobs_missing(&call, &response) {

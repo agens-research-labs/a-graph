@@ -81,6 +81,12 @@ fn reasoning_text(blocks: &[Value]) -> String {
     parts.join(" ")
 }
 
+/// Why `invoke_model` did not return a response: either a provider/model error or a graph quota limit.
+pub(super) enum InvokeError {
+    Model(ModelError),
+    Quota(String),
+}
+
 impl Program {
     /// Sends an event to the logger, to the verbose reporter and to the tracer.
     pub(crate) fn emit(&self, mut ev: Event) {
@@ -219,7 +225,8 @@ impl Program {
         model: &str,
         llm: &dyn Llm,
         call: &ModelInvocation,
-    ) -> Result<ModelResponse, ModelError> {
+    ) -> Result<ModelResponse, InvokeError> {
+        self.quotas.before_call().map_err(InvokeError::Quota)?;
         let mut start = self.traced(
             Event::new(LogLevel::Debug, "model.start")
                 .node(node)
@@ -236,36 +243,12 @@ impl Program {
         start = start.field("gen_ai.operation.name", "chat");
         let (span, parent) = (start.span, start.parent);
         self.emit(start);
-        if let Err(msg) = self.quotas.before_call() {
-            return Err(ModelError::Provider {
-                provider: self
-                    .models
-                    .spec(model)
-                    .map(|s| s.provider_name())
-                    .unwrap_or("graph")
-                    .to_string(),
-                model: model.to_string(),
-                status: None,
-                code: Some("quota_exceeded".to_string()),
-                message: msg,
-                said: None,
-            });
-        }
         let began = Instant::now();
         let (result, http) = crate::models::http_telemetry::observe(llm.invoke(call)).await;
         if let Ok(response) = &result {
             let u = &response.info.usage;
             let total = u.input_tokens + u.output_tokens + u.cache_read_tokens + u.cache_write_tokens;
-            if let Err(msg) = self.quotas.record_tokens(total) {
-                return Err(ModelError::Provider {
-                    provider: response.info.provider.clone(),
-                    model: response.info.model.clone(),
-                    status: None,
-                    code: Some("quota_exceeded".to_string()),
-                    message: msg,
-                    said: None,
-                });
-            }
+            self.quotas.record_tokens(total);
         }
         let mut event = match &result {
             Ok(response) => self.model_called(node, model, call, response),
@@ -306,7 +289,7 @@ impl Program {
             }
         }
         self.emit(event.span(span, parent));
-        result
+        result.map_err(InvokeError::Model)
     }
 
     /// One successful call, with the text it got and the text it gave.
