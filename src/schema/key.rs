@@ -38,6 +38,7 @@ keys! {
     ALLOWED_HOSTS = "allowed_hosts",
     ALLOWED_ENV = "allowed_env",
     ALLOWED_AMBIENT = "allowed_ambient",
+    AUTH_TOKEN = "auth_token",
     PORT = "port",
     DATA_DIR = "data_dir",
     RETENTION_SECONDS = "retention_seconds",

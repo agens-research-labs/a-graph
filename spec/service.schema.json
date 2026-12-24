@@ -37,6 +37,20 @@
       },
       "description": "The providers whose models a graph may run with `credentials: ambient`: the credentials of the service itself (its AWS role or variables, its Google Application Default Credentials, its Azure managed identity or CLI login), resolved by the SDK, not named by the graph. A graph with an `ambient` model of another provider is refused (`ambient_not_allowed`); a `vertex_ai` model is always `ambient`. With `azure_foundry` the service may start the programs `az` and `azd` to get a token. `[]` allows none."
     },
+    "auth_token": {
+      "type": "object",
+      "properties": {
+        "env": {
+          "type": "string",
+          "description": "The name of the environment variable that holds the value."
+        }
+      },
+      "required": [
+        "env"
+      ],
+      "additionalProperties": false,
+      "description": "The password of the service, read from an environment variable when the service starts. With it, every request but `GET /health` must carry the header `Authorization: Bearer <password>`; otherwise it is refused with 401 (`unauthorized`) before its body is read. Without this key the service has no authentication: whoever reaches its port can run graphs on it. The service does not start when the variable is not set (`env_missing`), when its value is not a bearer token (letters, digits, `-`, `.`, `_`, `~`, `+` and `/`, at least one, then any number of `=`), or when `allowed_env` lists the same variable, because a graph could send the password out."
+    },
     "retention_seconds": {
       "type": "integer",
       "description": "How long a run is kept after it ends, so that it can still be watched and asked for; then it is forgotten. The default is 600, at least 1."

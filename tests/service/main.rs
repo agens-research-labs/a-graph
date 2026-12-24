@@ -12,6 +12,21 @@ mod ambient_config;
 #[path = "ambient_refused/ambient_refused.rs"]
 mod ambient_refused;
 
+#[path = "auth_accepted/auth_accepted.rs"]
+mod auth_accepted;
+
+#[path = "auth_config/auth_config.rs"]
+mod auth_config;
+
+#[path = "auth_costs_nothing/auth_costs_nothing.rs"]
+mod auth_costs_nothing;
+
+#[path = "auth_refused/auth_refused.rs"]
+mod auth_refused;
+
+#[path = "auth_warning/auth_warning.rs"]
+mod auth_warning;
+
 #[path = "bad_request/bad_request.rs"]
 mod bad_request;
 

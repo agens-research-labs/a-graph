@@ -1,14 +1,17 @@
 //! The file that starts the service: its port, where the sessions keep their files, the hosts a
 //! graph may reach, how long a run is kept, how many go on at once and how long one lasts, how long
 //! the body of a request may take to arrive, and how
-//! long a session is kept and how much it may weigh, the environment variables a graph may use and
-//! the providers that may use the credentials of the service. Its keys are those of
+//! long a session is kept and how much it may weigh, the environment variables a graph may use,
+//! the providers that may use the credentials of the service, and the password of the service. Its keys are those of
 //! `schema::SERVICE`; the first five are mandatory: the service starts only if its owner chose them.
 
 use std::collections::{BTreeMap, HashSet};
+use std::env::VarError;
+use std::fmt;
 use std::path::PathBuf;
 
 use serde_norway::Value;
+use subtle::ConstantTimeEq;
 
 use crate::build::{Errs, Obj};
 use crate::error::{Errors, Path, Rule};
@@ -28,6 +31,24 @@ pub const DEFAULT_READ_TIMEOUT_SECONDS: u64 = 60;
 /// How many requests of the same address may have their body still arriving at once when the file does not say.
 pub const DEFAULT_MAX_READING_PER_ADDRESS: usize = 2;
 
+/// The password of the service, the value of the variable `auth_token` names. `Debug` does not show it.
+#[derive(Clone)]
+pub struct AuthToken(String);
+
+impl AuthToken {
+    /// Whether `sent` is the password. The time it takes does not tell how much of it is right; it may tell that its
+    /// length is wrong.
+    pub fn matches(&self, sent: &[u8]) -> bool {
+        self.0.as_bytes().ct_eq(sent).into()
+    }
+}
+
+impl fmt::Debug for AuthToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("AuthToken(..)")
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ServiceConfig {
     pub port: u16,
@@ -39,6 +60,8 @@ pub struct ServiceConfig {
     pub allowed_env: AllowedEnv,
     /// The providers whose models may use the credentials of the service (`credentials: ambient`).
     pub allowed_ambient: Vec<String>,
+    /// The password every request but `GET /health` must carry; `None`: no authentication.
+    pub auth_token: Option<AuthToken>,
     /// Seconds a run is kept after it ends (so it can still be watched and asked for).
     pub retention_seconds: u64,
     /// The most runs going on at once; a request beyond it is refused.
@@ -91,6 +114,9 @@ impl ServiceConfig {
             .req::<BTreeMap<String, Vec<String>>>(key::ALLOWED_ENV, &mut errs)
             .map(|env| allowed_env(env, hosts.as_deref().unwrap_or_default(), &mut errs));
         let ambient = o.req::<Vec<String>>(key::ALLOWED_AMBIENT, &mut errs);
+        let auth_token = o
+            .opt_secret(key::AUTH_TOKEN, &mut errs)
+            .and_then(|var| auth_token(&var, env.as_ref(), &mut errs));
         let retention = o.opt::<u64>(key::RETENTION_SECONDS, &mut errs);
         if retention == Some(0) {
             errs.add(
@@ -155,6 +181,7 @@ impl ServiceConfig {
                 allowed_hosts: hosts,
                 allowed_env: env,
                 allowed_ambient: ambient,
+                auth_token,
                 retention_seconds: retention.unwrap_or(DEFAULT_RETENTION_SECONDS),
                 max_runs: max_runs.map_or(DEFAULT_MAX_RUNS, |n| n as usize),
                 run_timeout_seconds: run_timeout.unwrap_or(DEFAULT_RUN_TIMEOUT_SECONDS),
@@ -167,6 +194,58 @@ impl ServiceConfig {
             _ => Err(Errors(errs.0)),
         }
     }
+}
+
+/// The password in the variable `var`. A variable that is not set, a value no caller could send, or a variable that
+/// `allowed_env` lists too, is an error. The errors name the variable, never its value.
+fn auth_token(var: &str, allowed_env: Option<&AllowedEnv>, errs: &mut Errs) -> Option<AuthToken> {
+    for listed in allowed_env.iter().flat_map(|env| env.0.keys()) {
+        if same_variable(listed, var) {
+            errs.add(
+                &Path::root().key(key::ALLOWED_ENV).key(listed),
+                Rule::BadValue,
+                format!(
+                    "`{listed}` is the variable of `auth_token`: a graph could send the password of the service out"
+                ),
+            );
+        }
+    }
+    let at = Path::root().key(key::AUTH_TOKEN);
+    match std::env::var(var) {
+        Ok(value) if is_bearer_token(&value) => return Some(AuthToken(value)),
+        Err(VarError::NotPresent) => errs.add(
+            &at,
+            Rule::EnvMissing,
+            format!("environment variable `{var}` is not set"),
+        ),
+        // the text of `VarError::NotUnicode` holds the value: it is not written
+        Ok(_) | Err(VarError::NotUnicode(_)) => errs.add(
+            &at,
+            Rule::BadValue,
+            format!(
+                "the value of the environment variable `{var}` is not a bearer token: letters, digits, `-`, `.`, `_`, `~`, `+` and `/`, at least one, then any number of `=`, with no blank and no end of line"
+            ),
+        ),
+    }
+    None
+}
+
+/// Whether two names are the same environment variable: on Windows, whatever their case.
+fn same_variable(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.to_uppercase() == b.to_uppercase()
+    } else {
+        a == b
+    }
+}
+
+/// `b64token` of RFC 6750, section 2.1: what a caller can send after `Bearer`.
+fn is_bearer_token(value: &str) -> bool {
+    let token = value.trim_end_matches('=');
+    !token.is_empty()
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-._~+/".contains(&b))
 }
 
 /// `allowed_env`, each host read as an entry of `allowed_hosts` is. A variable without hosts, or

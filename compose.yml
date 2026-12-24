@@ -20,6 +20,7 @@ services:
     environment:
       - ANTHROPIC_API_KEY
       - OPENAI_API_KEY
+      - A_GRAPH_API_TOKEN   # the password of the service: it protects nothing until `auth_token` is in service.yml
     extra_hosts:
       - host.docker.internal:host-gateway   # Ollama on your computer; Docker Desktop has the name already, this adds it on Linux
     networks:

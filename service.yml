@@ -15,3 +15,6 @@ allowed_env:                         # the only variables a graph may name with 
   ANTHROPIC_API_KEY: [api.anthropic.com]
   OPENAI_API_KEY: [api.openai.com]
 allowed_ambient: []                  # no graph may use the cloud credentials of the container (credentials: ambient)
+# auth_token: { env: A_GRAPH_API_TOKEN }   # the password of the service. Without this line whoever reaches the port can
+                                           # run graphs; with it every request but GET /health needs the header
+                                           # `Authorization: Bearer <password>`

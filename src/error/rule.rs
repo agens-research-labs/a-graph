@@ -50,6 +50,7 @@ rules! {
     EnvMissing => "env_missing",
     EnvNotAllowed => "env_not_allowed",
     AmbientNotAllowed => "ambient_not_allowed",
+    Unauthorized => "unauthorized",
     BlackboardHeader => "blackboard_header",
     BatchModels => "batch_models",
     BatchNested => "batch_nested",

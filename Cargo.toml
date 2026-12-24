@@ -25,6 +25,8 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 rmcp = { version = "3.9.0", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest", "reqwest"] }
 http = "1"
 url = "2"
+# the password of the service is compared in a time that does not tell how much of it is right
+subtle = "2.6.1"
 async-trait = "0.1.92"
 thiserror = "2.0.21"
 base64 = "0.23.1"

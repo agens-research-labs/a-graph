@@ -41,6 +41,11 @@ impl Endpoint {
         }
     }
 
+    /// Whether the route needs the password of the service, when it has one (`auth_token`).
+    pub fn authenticated(self) -> bool {
+        self != Endpoint::Health
+    }
+
     /// The operation of OpenAPI.
     fn operation(self) -> Value {
         let errors = |description: &str| json!({ "description": description, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Errors" } } } });
@@ -137,7 +142,13 @@ pub fn openapi() -> String {
     let mut paths = serde_json::Map::new();
     for e in Endpoint::ALL {
         let item = paths.entry(e.path()).or_insert_with(|| json!({}));
-        item[e.method()] = e.operation();
+        let mut operation = e.operation();
+        if e.authenticated() {
+            operation["responses"]["401"] = unauthorized();
+        } else {
+            operation["security"] = json!([]);
+        }
+        item[e.method()] = operation;
     }
     let doc = json!({
         "openapi": "3.1.0",
@@ -147,9 +158,23 @@ pub fn openapi() -> String {
             "description": "The HTTP service of a-graph, `a-graph --serve service.yml`: it runs the graphs it is sent. Generated from the code by `a-graph --print-service-api`: do not edit it by hand.",
         },
         "paths": paths,
-        "components": { "schemas": schemas() },
+        // `{}`: a service without `auth_token` asks for nothing
+        "security": [{}, { "password": [] }],
+        "components": {
+            "schemas": schemas(),
+            "securitySchemes": { "password": { "type": "http", "scheme": "bearer", "description": "The password of the service, when its file has `auth_token`; a service without it has no authentication." } },
+        },
     });
     serde_json::to_string_pretty(&doc).unwrap_or_default() + "\n"
+}
+
+/// The 401 of every route that needs the password.
+fn unauthorized() -> Value {
+    json!({
+        "description": "The service has a password (`auth_token`) and the request does not carry it, in one header `Authorization: Bearer <password>` (`unauthorized`). The body is not read.",
+        "headers": { "WWW-Authenticate": { "description": "`Bearer realm=\"a-graph\"`, with `error=\"invalid_token\"` when a password was sent and it is not the right one.", "schema": { "type": "string" } } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Errors" } } },
+    })
 }
 
 fn schemas() -> Value {

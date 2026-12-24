@@ -12,7 +12,9 @@ use tokio::time::Instant;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequest, Path as UrlPath, Request as HttpRequest, State};
-use axum::http::StatusCode;
+use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::{self, from_fn_with_state};
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, MethodRouter, on};
@@ -23,7 +25,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use super::api::Endpoint;
 use super::rules::{SESSION_MARKER, valid_session};
 use super::runs::{Next, Runs, SessionInUse, errors_json, run_within};
-use super::{ServiceConfig, prepare};
+use super::{AuthToken, ServiceConfig, prepare};
 use crate::error::{Error, Path, Phase, Rule};
 use crate::logging::{TRACEPARENT, TraceContext};
 use crate::run::{Program, build_with_env};
@@ -122,7 +124,14 @@ pub async fn serve(config: ServiceConfig, shutdown: impl Future<Output = ()> + S
     });
     // the routes are those the API describes, with their paths and methods
     let mut app = Router::new();
-    for e in Endpoint::ALL {
+    for e in Endpoint::ALL.into_iter().filter(|e| e.authenticated()) {
+        app = app.route(e.path(), handler(e));
+    }
+    // a layer covers the routes already there and the paths that do not exist, not the routes added after it
+    if let Some(token) = config.auth_token.clone() {
+        app = app.layer(from_fn_with_state(Arc::new(token), authenticate));
+    }
+    for e in Endpoint::ALL.into_iter().filter(|e| !e.authenticated()) {
         app = app.route(e.path(), handler(e));
     }
     // the time to stop is known when the signal comes
@@ -173,6 +182,47 @@ pub async fn serve(config: ServiceConfig, shutdown: impl Future<Output = ()> + S
         eprintln!("a-graph: {cut} runs cut");
     }
     Ok(())
+}
+
+/// Lets through a request that carries the password of the service, and refuses any other before its handler: its
+/// body is not read and it takes no place of `max_runs` or `max_reading_per_address`.
+async fn authenticate(State(token): State<Arc<AuthToken>>, request: HttpRequest, next: middleware::Next) -> Response {
+    let right = bearer(request.headers()).map(|sent| token.matches(sent));
+    match right {
+        Some(true) => next.run(request).await,
+        Some(false) => unauthorized(
+            r#"Bearer realm="a-graph", error="invalid_token""#,
+            "the password sent is not the one of this service",
+        ),
+        None => unauthorized(
+            r#"Bearer realm="a-graph""#,
+            "this service needs its password, in one header `Authorization: Bearer <password>`",
+        ),
+    }
+}
+
+/// What the request sends after `Bearer`, in any case; `None` with no `Authorization`, with another scheme, or with
+/// two headers: nothing tells which one is right.
+fn bearer(headers: &HeaderMap) -> Option<&[u8]> {
+    let mut all = headers.get_all(AUTHORIZATION).iter();
+    let (Some(one), None) = (all.next(), all.next()) else {
+        return None;
+    };
+    let (scheme, token) = one.as_bytes().split_at_checked("Bearer".len())?;
+    let bearer = scheme.eq_ignore_ascii_case(b"Bearer") && matches!(token.first(), None | Some(b' '));
+    bearer.then(|| token.trim_ascii_start())
+}
+
+/// The answer that refuses a request without the password (401), with its `WWW-Authenticate` (RFC 6750, section 3).
+fn unauthorized(challenge: &'static str, message: &str) -> Response {
+    let mut answer = failure(
+        StatusCode::UNAUTHORIZED,
+        &[Error::new(Phase::Execution, Path::root(), Rule::Unauthorized, message)],
+    );
+    answer
+        .headers_mut()
+        .insert(WWW_AUTHENTICATE, HeaderValue::from_static(challenge));
+    answer
 }
 
 /// The handler of a route, on the method the API gives it.
