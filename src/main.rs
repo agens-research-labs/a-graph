@@ -223,6 +223,9 @@ async fn serve(source: &str) -> ExitCode {
         }
     };
     eprintln!("a-graph: listening on port {}", config.port);
+    if config.auth_token.is_none() {
+        eprintln!("a-graph: no auth_token: whoever reaches the port can run graphs");
+    }
     match a_graph::service::serve(config, stop()).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

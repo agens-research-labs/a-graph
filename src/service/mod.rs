@@ -10,6 +10,6 @@ mod runs;
 mod server;
 
 pub use api::{Endpoint, openapi};
-pub use config::ServiceConfig;
+pub use config::{AuthToken, ServiceConfig};
 pub use rules::prepare;
 pub use server::serve;

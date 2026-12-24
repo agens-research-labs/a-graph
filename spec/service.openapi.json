@@ -29,7 +29,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/run": {
@@ -146,6 +147,24 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The service has a password (`auth_token`) and the request does not carry it, in one header `Authorization: Bearer <password>` (`unauthorized`). The body is not read.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer realm=\"a-graph\"`, with `error=\"invalid_token\"` when a password was sent and it is not the right one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errors"
+                }
+              }
+            }
           }
         }
       }
@@ -255,6 +274,24 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The service has a password (`auth_token`) and the request does not carry it, in one header `Authorization: Bearer <password>` (`unauthorized`). The body is not read.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer realm=\"a-graph\"`, with `error=\"invalid_token\"` when a password was sent and it is not the right one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errors"
+                }
+              }
+            }
           }
         }
       }
@@ -286,6 +323,24 @@
           },
           "404": {
             "description": "There is no such run: it never existed, or it was forgotten (see `retention_seconds`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errors"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service has a password (`auth_token`) and the request does not carry it, in one header `Authorization: Bearer <password>` (`unauthorized`). The body is not read.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer realm=\"a-graph\"`, with `error=\"invalid_token\"` when a password was sent and it is not the right one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -332,11 +387,35 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The service has a password (`auth_token`) and the request does not carry it, in one header `Authorization: Bearer <password>` (`unauthorized`). The body is not read.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer realm=\"a-graph\"`, with `error=\"invalid_token\"` when a password was sent and it is not the right one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errors"
+                }
+              }
+            }
           }
         }
       }
     }
   },
+  "security": [
+    {},
+    {
+      "password": []
+    }
+  ],
   "components": {
     "schemas": {
       "Request": {
@@ -599,6 +678,13 @@
             "additionalProperties": false
           }
         ]
+      }
+    },
+    "securitySchemes": {
+      "password": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The password of the service, when its file has `auth_token`; a service without it has no authentication."
       }
     }
   }

@@ -1,0 +1,7 @@
+# The configuration of the service for this test ({{port:service}}): it has a password.
+port: {{port:service}}
+data_dir: target/test-service/auth_refused
+allowed_hosts: [127.0.0.1]
+allowed_env: {}
+allowed_ambient: []
+auth_token: { env: A_GRAPH_TEST_AUTH_REFUSED }

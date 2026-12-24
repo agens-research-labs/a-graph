@@ -28,7 +28,48 @@ allowed_env:
 A graph may then use `ANTHROPIC_API_KEY` for a model `anthropic`, but not in a header to another host, and no
 other variable at all. The rules are in [Variables](#a-graph-from-outside), below.
 
-The service has no authentication of its own: whoever reaches its port can run graphs on it.
+Without `auth_token` in its file the service has no authentication: whoever reaches its port can run graphs on it. It
+then writes one more line on the standard error when it starts, `a-graph: no auth_token: whoever reaches the port can
+run graphs`.
+
+## The password
+
+The key `auth_token` of the service file names the environment variable that holds the password of the service:
+
+```yaml
+auth_token: { env: A_GRAPH_API_TOKEN }
+```
+
+Every request but `GET /health` must then carry the password:
+
+```
+curl localhost:8080/runs/<id> -H "Authorization: Bearer $A_GRAPH_API_TOKEN"
+```
+
+A request without the password, with a wrong one, or with two `Authorization` headers is refused with 401
+(`unauthorized`), also on a path that does not exist. It is refused before its body is read, and it takes no place of
+`max_runs` or `max_reading_per_address`. A caller still sending the body when it is refused gets the 401, then the
+connection is closed, so its sending may fail.
+
+The password is made of letters, digits, `-`, `.`, `_`, `~`, `+` and `/`, and may end with `=`. Choose a long random
+one, for example with `openssl rand -hex 32`: the service sets no minimum length and does not limit the attempts.
+
+The service does not start, and ends with 1, when:
+
+- the variable is not set (`env_missing`);
+- its value is empty or has another character, a blank or an end of line too (`bad_value`);
+- `allowed_env` lists the same variable (`bad_value`): a graph could send the password out.
+
+What the password does not do:
+
+- The service speaks plain HTTP, so the password travels in clear. Outside a network you trust, put a proxy that
+  speaks HTTPS in front of the service. A proxy that asks for a login of its own in `Authorization` cannot be used with
+  `auth_token`: both need the same header.
+- There is one password, and it does not tell the callers apart: whoever knows it can use every session. To change it,
+  restart the service.
+- It is checked when a request arrives. A caller already watching the events of a run is not asked again.
+- The `EventSource` of a browser cannot send the header, so it cannot read `GET /runs/{id}/events`. Read the stream
+  with `fetch` instead.
 
 ## Stopping
 
@@ -149,8 +190,8 @@ What the cap does not do:
 
 - The size is checked once the graph is checked, before the run. Every request already accepted may go past the cap,
   and a single run may grow with no limit (a loop writing a blackboard, media): only the next request is refused.
-- The cap is per session. The service has no authentication, so the number of sessions is not limited: the disk used
-  in all is bounded only by the retention and by the rate of the requests.
+- The cap is per session. The number of sessions is not limited, with or without `auth_token`: the disk used in all is
+  bounded only by the retention and by the rate of the requests.
 - The size is the sum of the lengths of the files. Blocks on the disk, folders and links are not counted.
 - When the cap is set, every request walks the whole folder of its session. A session with very many files costs
   that walk at every request.
@@ -230,8 +271,12 @@ What `compose.yml` does, and what to change:
 
 - **The network.** The services sit on a Docker network of their own, `a-graph`. Another container on that network
   reaches the service as `http://a-graph:8080` (`docker run --network a-graph_a-graph ...`, or add your container to
-  `compose.yml`). The port is published on your computer too: the service does not authenticate its callers, so do
-  not open it to others.
+  `compose.yml`). The port is published on your computer too, and other computers can reach it unless a firewall
+  stops them: the service does not authenticate its callers until you turn on the password.
+- **The password** is off. To turn it on, remove the `#` before `auth_token` in your copy of `service.yml` (see **The
+  configuration**, below), and put the value in your shell or in the `.env` file:
+  `A_GRAPH_API_TOKEN=... docker compose up -d`. The variable alone protects nothing: without `auth_token` the service
+  does not read it. See [the password](#the-password).
 - **The port.** If 8080 is taken on your computer, choose another one: `A_GRAPH_PORT=9090 docker compose up -d`. The
   service always listens on 8080 inside the container and inside the network.
 - **The configuration** is `service.yml` in the root, mounted read-only at `/etc/a-graph/service.yml`. Compose

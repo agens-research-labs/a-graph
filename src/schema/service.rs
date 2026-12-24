@@ -3,7 +3,7 @@
 //! container, which the graphs name as always, and `allowed_env` says which of them they may name.
 
 use super::key::*;
-use super::{Field, Shape};
+use super::{Field, SECRET, Shape};
 
 pub const SERVICE: &[Field] = &[
     Field::req(PORT, Shape::Int).doc("The port the service listens on, on all interfaces."),
@@ -18,6 +18,9 @@ pub const SERVICE: &[Field] = &[
     ),
     Field::req(ALLOWED_AMBIENT, Shape::List(&Shape::Words(&["bedrock", "vertex_ai", "azure_foundry"]))).doc(
         "The providers whose models a graph may run with `credentials: ambient`: the credentials of the service itself (its AWS role or variables, its Google Application Default Credentials, its Azure managed identity or CLI login), resolved by the SDK, not named by the graph. A graph with an `ambient` model of another provider is refused (`ambient_not_allowed`); a `vertex_ai` model is always `ambient`. With `azure_foundry` the service may start the programs `az` and `azd` to get a token. `[]` allows none.",
+    ),
+    Field::opt(AUTH_TOKEN, SECRET).doc(
+        "The password of the service, read from an environment variable when the service starts. With it, every request but `GET /health` must carry the header `Authorization: Bearer <password>`; otherwise it is refused with 401 (`unauthorized`) before its body is read. Without this key the service has no authentication: whoever reaches its port can run graphs on it. The service does not start when the variable is not set (`env_missing`), when its value is not a bearer token (letters, digits, `-`, `.`, `_`, `~`, `+` and `/`, at least one, then any number of `=`), or when `allowed_env` lists the same variable, because a graph could send the password out.",
     ),
     Field::opt(RETENTION_SECONDS, Shape::Int).doc("How long a run is kept after it ends, so that it can still be watched and asked for; then it is forgotten. The default is 600, at least 1."),
     Field::opt(MAX_RUNS, Shape::Int).doc("The most runs going on at once, those of `POST /run` and of `POST /runs` together. A request beyond it is refused with 503 (`too_many_runs`) before it is checked, not queued. The default is 8, at least 1."),
